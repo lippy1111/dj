@@ -1,0 +1,17 @@
+import pygame
+import time
+
+pygame.mixer.init()
+
+# 改成你的音频文件路径
+audio_file = r'C:\TLY\China\SUStech\Sem 6\Designing with environment\PPG\1HB.mp3'
+
+try:
+    sound = pygame.mixer.Sound(audio_file)
+    print(f"✓ 加载成功: {audio_file}")
+    sound.play()
+    print("正在播放...")
+    time.sleep(3)
+    print("播放完成")
+except Exception as e:
+    print(f"✗ 错误: {e}")

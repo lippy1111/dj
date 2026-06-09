@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>MIDI Note Discoverer</title>
+    <style>
+        body {
+            font-family: monospace;
+            padding: 20px;
+            background: #1a1a1a;
+            color: #0f0;
+        }
+        #notes {
+            background: #2a2a2a;
+            padding: 20px;
+            margin-top: 20px;
+            border-radius: 8px;
+            font-size: 16px;
+        }
+        .note-item {
+            background: #333;
+            padding: 8px;
+            margin: 5px 0;
+            border-left: 3px solid #0f0;
+        }
+        button {
+            background: #0f0;
+            color: #1a1a1a;
+            border: none;
+            padding: 10px 20px;
+            cursor: pointer;
+            font-weight: bold;
+            margin: 10px 0;
+        }
+    </style>
+</head>
+<body>
+    <h1>🎹 MIDI Note Discoverer</h1>
+    <p>Press each button/pad on your DJ controller and write down the note numbers.</p>
+    
+    <button id="clearBtn">Clear Log</button>
+    
+    <h3>Discovered Notes:</h3>
+    <div id="notes">
+        <em>Press a button on your DJ controller...</em>
+    </div>
+
+    <script>
+        // Add this to your existing page to log MIDI notes
+        async function discoverMIDI() {
+          const midiAccess = await navigator.requestMIDIAccess();
+          
+          for (let input of midiAccess.inputs.values()) {
+            input.onmidimessage = (message) => {
+              const [status, note, velocity] = message.data;
+              const isNoteOn = status >= 144 && status <= 159 && velocity > 0;
+              
+              if (isNoteOn) {
+                console.log(`🎵 Pressed: Note ${note} - Map this to your pad`);
+                // Also show a visual indicator on screen
+                showToast(`MIDI Note ${note} received!`);
+                addNoteToList(note);
+              }
+            };
+          }
+        }
+
+        function showToast(msg) {
+          let toast = document.getElementById('midi-toast');
+          if (!toast) {
+            toast = document.createElement('div');
+            toast.id = 'midi-toast';
+            toast.style.cssText = 'position:fixed; bottom:20px; right:20px; background:#333; color:#0f0; padding:10px; border-radius:5px; z-index:9999; font-family:monospace;';
+            document.body.appendChild(toast);
+          }
+          toast.textContent = msg;
+          setTimeout(() => { toast.textContent = ''; }, 1000);
+        }
+
+        function addNoteToList(note) {
+          const notesDiv = document.getElementById('notes');
+          // Remove placeholder if exists
+          if (notesDiv.children.length === 1 && notesDiv.children[0].tagName === 'EM') {
+            notesDiv.innerHTML = '';
+          }
+          
+          // Add note to list
+          const noteElement = document.createElement('div');
+          noteElement.className = 'note-item';
+          noteElement.textContent = `Note ${note} was pressed`;
+          notesDiv.appendChild(noteElement);
+          
+          // Auto-scroll to bottom
+          notesDiv.scrollTop = notesDiv.scrollHeight;
+        }
+
+        // Clear button
+        document.getElementById('clearBtn').addEventListener('click', () => {
+          document.getElementById('notes').innerHTML = '<em>Press a button on your DJ controller...</em>';
+        });
+
+        // Start listening
+        discoverMIDI();
+        
+        // Check if browser supports MIDI
+        if (!navigator.requestMIDIAccess) {
+          document.getElementById('notes').innerHTML = '<span style="color: red;">❌ Web MIDI API not supported. Please use Chrome, Edge, or Opera.</span>';
+        }
+    </script>
+</body>
+</html>

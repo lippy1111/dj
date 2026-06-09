@@ -1,0 +1,795 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bio-Sequencer · 32-Step</title>
+<style>
+  /* ─── Existing Styles Kept For Consistency ────────────────── */
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;500;600&family=IBM+Plex+Sans:wght@300;400;500&display=swap');
+  
+  /* ─── CSS Custom Properties ─────────────────────────────────── */
+  :root {
+    --bg:           #2a2a2a;
+    --surface:      #363636;
+    --sequencer:    #444444;
+    --track-bg:     #3c3c3c;
+    --cell-inactive:#5a5a5a;
+    --cell-border:  #4a4a4a;
+    --cell-active:  #f5c800;
+    --cell-active2: #ffd740;
+    --playhead:     rgba(255,255,255,0.18);
+    --playhead-border: rgba(255,255,255,0.55);
+    --text-primary: #e8e8e8;
+    --text-muted:   #999999;
+    --text-label:   #cccccc;
+    --accent:       #f5c800;
+    --btn-bg:       #505050;
+    --btn-hover:    #626262;
+    --eeg-tag:      #4a9eff;
+    --ppg-tag:      #ff6b6b;
+    --header-h:     70px; /* Taller to accommodate the hint images */
+    --row-h:        46px;
+    --step-nums-h:  28px;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'IBM Plex Mono', monospace;
+    background: var(--bg);
+    color: var(--text-primary);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 28px 20px 40px;
+    gap: 20px;
+    overflow-x: hidden;
+  }
+
+  /* ─── Animations & Glow States ──────────────────────────────── */
+  @keyframes pulseGreen {
+    0%   { box-shadow: 0 0 4px rgba(0, 255, 120, 0.2); border-color: #00b359; }
+    50%  { box-shadow: 0 0 15px rgba(0, 255, 120, 0.7); border-color: #00ff80; }
+    100% { box-shadow: 0 0 4px rgba(0, 255, 120, 0.2); border-color: #00b359; }
+  }
+  @keyframes pulseOrange {
+    0%   { box-shadow: 0 0 4px rgba(255, 165, 0, 0.2); border-color: #cc8400; color: #ffa500; }
+    50%  { box-shadow: 0 0 15px rgba(255, 165, 0, 0.8); border-color: #ffa500; color: #ffa500; }
+    100% { box-shadow: 0 0 4px rgba(255, 165, 0, 0.2); border-color: #cc8400; color: #ffa500; }
+  }
+  @keyframes pulseBlue {
+    0%   { box-shadow: 0 0 4px rgba(0, 180, 255, 0.2); border-color: #0088cc; color: #00bfff; }
+    50%  { box-shadow: 0 0 15px rgba(0, 180, 255, 0.8); border-color: #00bfff; color: #00bfff; }
+    100% { box-shadow: 0 0 4px rgba(0, 180, 255, 0.2); border-color: #0088cc; color: #00bfff; }
+  }
+  @keyframes pulseRed {
+    0%   { box-shadow: 0 0 4px rgba(255, 70, 70, 0.2); border-color: #cc0000; color: #ff4d4d; }
+    50%  { box-shadow: 0 0 18px rgba(255, 70, 70, 0.8); border-color: #ff4d4d; color: #ff4d4d; }
+    100% { box-shadow: 0 0 4px rgba(255, 70, 70, 0.2); border-color: #cc0000; color: #ff4d4d; }
+  }
+  @keyframes pulseWhite {
+    0%   { filter: drop-shadow(0 0 2px rgba(255,255,255,0.2)); }
+    50%  { filter: drop-shadow(0 0 8px rgba(255,255,255,0.9)); }
+    100% { filter: drop-shadow(0 0 2px rgba(255,255,255,0.2)); }
+  }
+  @keyframes dotPulse {
+    0%   { transform: scale(0.8); opacity: 0.5; }
+    50%  { transform: scale(1.2); opacity: 1; }
+    100% { transform: scale(0.8); opacity: 0.5; }
+  }
+
+  .pulse-green { animation: pulseGreen 1.5s ease-in-out infinite; }
+  .solid-green { box-shadow: 0 0 12px rgba(0, 255, 120, 0.9); border-color: #00ff80; }
+  
+  .pulse-orange { animation: pulseOrange 1.5s ease-in-out infinite; }
+  
+  .pulse-blue { animation: pulseBlue 1.5s ease-in-out infinite; }
+  .solid-blue { box-shadow: 0 0 12px rgba(0, 180, 255, 0.9); border-color: #00bfff; background: rgba(0, 180, 255, 0.2); color: #00bfff !important; }
+  
+  .pulse-red { animation: pulseRed 1.2s ease-in-out infinite; }
+  .solid-red { box-shadow: 0 0 12px rgba(255, 70, 70, 0.9); border-color: #ff4d4d; background: rgba(255, 70, 70, 0.15); color: #ff4d4d; }
+
+  /* Recorded Audio State */
+  .recorded-audio { background-color: #00bfff !important; border-color: #0088cc !important; color: #fff !important; box-shadow: none !important; animation: none !important; }
+
+  /* ─── Tooltip System ────────────────────────────────────────── */
+  .step-tooltip {
+    position: absolute; background: rgba(15, 15, 15, 0.95); border: 1px solid #666;
+    padding: 8px 14px; border-radius: 6px; font-family: 'IBM Plex Sans', sans-serif;
+    font-size: 12px; color: #eee; display: flex; align-items: center; gap: 10px;
+    z-index: 100; white-space: nowrap; opacity: 0; pointer-events: none;
+    transition: opacity 0.3s ease, transform 0.3s ease; transform: translateY(10px);
+  }
+  .step-tooltip.visible { opacity: 1; transform: translateY(0); }
+  .step-badge {
+    background: var(--accent); color: #000; width: 20px; height: 20px;
+    border-radius: 50%; display: flex; justify-content: center; align-items: center;
+    font-weight: 700; font-size: 11px; flex-shrink: 0;
+  }
+  
+  #tooltip-step1 { top: 65px; left: 0; }
+  #tooltip-step2 { top: 65px; left: 50%; transform: translateX(-50%) translateY(10px); }
+  #tooltip-step2.visible { transform: translateX(-50%) translateY(0); }
+  #tooltip-step3-p1, #tooltip-step3-p2 { bottom: 50px; left: 50%; transform: translateX(-50%) translateY(10px); }
+  #tooltip-step3-p1.visible, #tooltip-step3-p2.visible { transform: translateX(-50%) translateY(0); }
+  #tooltip-step4 { bottom: 80px; left: 50%; transform: translateX(-50%) translateY(10px); }
+  #tooltip-step4.visible { transform: translateX(-50%) translateY(0); }
+
+  /* ─── Sensor Panels ─────────────────────────────────────────── */
+  .sensor-panel { width: 100%; max-width: 1280px; display: flex; align-items: center; gap: 18px; position: relative; }
+  .sensor-panel.ppg { flex-direction: row-reverse; }
+  .sensor-img { width: 64px; height: 64px; border-radius: 50%; background: var(--surface); border: 2px solid var(--cell-border); display: flex; align-items: center; justify-content: center; overflow: hidden; flex-shrink: 0; }
+  .sensor-img img { width: 100%; height: 100%; object-fit: cover; }
+  .speech-bubble {
+    background: var(--surface); border: 1px solid #555; border-radius: 8px;
+    padding: 10px 16px; font-family: 'IBM Plex Sans', sans-serif; font-size: 13px;
+    color: var(--text-label); line-height: 1.5; position: relative; transition: all 0.3s ease;
+  }
+  .sensor-panel.eeg .speech-bubble::before { content: ''; position: absolute; left: -9px; top: 20px; border: 8px solid transparent; border-right-color: #555; }
+  .sensor-panel.eeg .speech-bubble::after { content: ''; position: absolute; left: -7px; top: 21px; border: 7px solid transparent; border-right-color: var(--surface); }
+  .sensor-panel.ppg .speech-bubble::before { content: ''; position: absolute; right: -9px; top: 20px; border: 8px solid transparent; border-left-color: #555; }
+  .sensor-panel.ppg .speech-bubble::after { content: ''; position: absolute; right: -7px; top: 21px; border: 7px solid transparent; border-left-color: var(--surface); }
+  
+  .speech-bubble.sync-active-heart { border-color: #ff6b6b; color: #ff9999; box-shadow: 0 0 10px rgba(255, 107, 107, 0.3); }
+  .speech-bubble.sync-active-brain { border-color: #4a9eff; color: #99ccff; box-shadow: 0 0 10px rgba(74, 158, 255, 0.3); }
+
+  /* ─── Sequencer Container ───────────────────────────────────── */
+  .sequencer {
+    width: 100%; max-width: 1280px; background: var(--sequencer); border-radius: 6px;
+    overflow: hidden; position: relative; box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+  }
+
+  /* Sync Overlays */
+  .sync-overlay {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    width: 300px; height: 300px; opacity: 0; pointer-events: none;
+    transition: opacity 0.4s ease; z-index: 10; display: flex; align-items: center; justify-content: center;
+  }
+  .sync-overlay img, .sync-overlay svg { width: 100%; height: 100%; opacity: 0.4; filter: drop-shadow(0 0 20px currentColor); }
+  .sync-overlay.heart { color: #ff6b6b; }
+  .sync-overlay.brain { color: #4a9eff; }
+  .sync-overlay.active { opacity: 1; animation: pulseBeat 1s infinite alternate; }
+  @keyframes pulseBeat { from { transform: translate(-50%, -50%) scale(0.95); } to { transform: translate(-50%, -50%) scale(1.05); } }
+
+  /* ─── Header Bar (Updated Layout) ───────────────────────────── */
+  .seq-header {
+    height: var(--header-h); background: #3a3a3a; border-bottom: 1px solid #333;
+    display: flex; align-items: center; justify-content: space-between; padding: 0 14px;
+  }
+  
+  .header-left, .header-right { display: flex; align-items: center; gap: 16px; position: relative; height: 100%; }
+
+  /* Image Play Button */
+  .btn-play {
+    width: 44px; height: 32px; background: transparent; border: 2px solid transparent;
+    border-radius: 4px; cursor: pointer; display: flex; align-items: center; justify-content: center; 
+    transition: all 0.2s; padding: 0; overflow: hidden; margin-top: 10px;
+  }
+  .btn-play img { width: 100%; height: 100%; object-fit: cover; }
+  .btn-play:active { transform: scale(0.93); }
+
+  .tempo-group { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+  .dj-fader-icon { height: 24px; object-fit: cover; }
+  .tempo-label { font-size: 11px; color: var(--text-muted); }
+  .tempo-value { font-size: 12px; color: var(--accent); min-width: 50px; }
+  
+  input[type="range"] { -webkit-appearance: none; height: 4px; background: #555; border-radius: 2px; width: 120px; outline: none; cursor: pointer; }
+  input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: var(--accent); cursor: pointer; }
+
+  /* Metronome */
+  .metronome-icon { height: 28px; cursor: pointer; opacity: 0.6; transition: 0.3s; }
+  .metronome-icon.active { opacity: 1; animation: pulseWhite 1s infinite alternate; }
+
+  /* Header Columns for vertically stacking DJ hints */
+  .header-col { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 4px; padding-bottom: 12px; }
+  .header-hint-img { height: 14px; object-fit: cover; opacity: 1.0; }
+  
+  .btn-text {
+    background: var(--btn-bg); border: 1px solid #5a5a5a; border-radius: 4px;
+    color: var(--text-label); font-family: 'IBM Plex Mono'; font-size: 11px;
+    padding: 6px 14px; cursor: pointer; transition: 0.2s; text-transform: uppercase;
+  }
+  
+  .bgm-group { display: flex; align-items: center; gap: 8px; position: relative; }
+  .bgm-label { font-size: 14px; font-family: 'IBM Plex Sans'; color: var(--text-label); }
+  .bgm-btn {
+    width: 28px; height: 28px; border-radius: 50%; background: #444; border: 2px solid transparent;
+    display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: bold;
+    color: #fff; cursor: pointer; transition: all 0.2s;
+  }
+
+  /* Status Badge */
+  .status-badge {
+    background: rgba(100,100,100,0.2); color: #aaa; font-size: 10px; padding: 4px 8px;
+    border-radius: 4px; border: 1px solid #555; text-transform: uppercase; letter-spacing: 1px;
+    margin-top: 10px;
+  }
+  .status-badge.playing { color: #00ff80; border-color: #00b359; background: rgba(0,255,128,0.1); }
+
+  /* ─── Track Grid ────────────────────────────────────────────── */
+  .seq-body { padding: 10px 14px 0; }
+  .track-grid {
+    display: grid; grid-template-columns: 52px 30px 130px repeat(32, 1fr);
+    grid-template-rows: repeat(4, var(--row-h)); gap: 3px 3px; align-items: center;
+  }
+  
+  .track-sensor { grid-row: span 2; align-self: stretch; display: flex; align-items: center; justify-content: center; padding: 3px; }
+  .track-sensor-img { width: 44px; height: 88px; border-radius: 4px; background: var(--track-bg); border: 1px solid #4e4e4e; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+  /* Removed aggressive onerror hiding so structure stays intact */
+  .track-sensor-img img { width: 150%; height: 150%; object-fit: contain; }
+  .eeg-img { border-top: 2px solid var(--eeg-tag); background: #333; }
+  .ppg-img { border-top: 2px solid var(--ppg-tag); background: #333; }
+  .sensor-fallback-text { font-size: 10px; color: #666; font-weight: bold; text-align: center; position: absolute; }
+
+  .track-player { font-size: 10px; font-weight: 500; text-align: center; color: var(--text-muted); }
+  .track-player.p1 { color: var(--eeg-tag); }
+  .track-player.p2 { color: #a0cfff; }
+  .track-player.p1.ppg-row { color: var(--ppg-tag); }
+  .track-player.p2.ppg-row { color: #ffaaaa; }
+
+  .track-select {
+    background: #3a3a3a; border: 1px solid #525252; border-radius: 4px; color: var(--text-label);
+    font-family: 'IBM Plex Mono'; font-size: 11px; padding: 4px 6px; cursor: pointer; width: 100%; outline: none;
+  }
+
+  .step-cell { height: 34px; border-radius: 3px; background: var(--cell-inactive); border: 1px solid var(--cell-border); cursor: pointer; transition: 0.1s; }
+  .step-cell.active { background: var(--cell-active); border-color: var(--cell-active2); box-shadow: 0 0 6px rgba(245,200,0,0.4); }
+  .step-cell.playhead-col { outline: 2px solid var(--playhead-border); outline-offset: -2px; filter: brightness(1.35); }
+  .step-cell:nth-child(4n+1) { margin-left: 2px; }
+
+  .step-numbers { height: var(--step-nums-h); display: grid; grid-template-columns: 52px 30px 130px repeat(32, 1fr); gap: 0 3px; margin-top: 4px; }
+  .step-num { text-align: center; font-size: 9px; color: var(--text-muted); }
+  .step-num.beat { color: #ccc; font-weight: 500; }
+  .step-num.playhead-num { color: var(--accent); font-weight: 600; }
+  .seq-scroll { overflow-x: auto; padding-bottom: 4px; }
+
+  /* ─── DJ Controller Section ─────────────────────────────────── */
+  .dotted-divider { width: 100%; max-width: 1280px; border-top: 2px dotted #666; margin: 5px 0; }
+  .dj-controller { width: 100%; max-width: 1280px; display: flex; justify-content: center; align-items: center; padding: 10px 20px; gap: 40px; position: relative; }
+  .deck { display: flex; align-items: center; gap: 30px; position: relative; }
+  
+  .mic-container { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 60px; position: relative; }
+  .mic-btn { background: transparent; border: 2px solid #5a5a5a; border-radius: 4px; width: 44px; height: 34px; color: #fff; font-size: 15px; cursor: pointer; transition: 0.2s; }
+  .mic-label { font-size: 10px; color: var(--text-muted); text-align: center; line-height: 1.2; }
+
+  .jogwheel-wrapper { position: relative; width: 140px; height: 140px; display: flex; align-items: center; justify-content: center; }
+  .jogwheel { width: 100%; height: 100%; border-radius: 50%; border: 4px solid #333; background: radial-gradient(circle, #222 30%, #111 70%); object-fit: cover; transition: 0.3s; }
+  .jog-center { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 26px; height: 26px; border-radius: 50%; background: #555; z-index: 2; cursor: pointer; transition: 0.3s; }
+
+  .pads-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .pad { position: relative; width: 54px; height: 54px; background: #ddd; border: 2px solid #bbb; border-radius: 4px; font-weight: bold; color: #777; cursor: pointer; display: flex; align-items: flex-end; justify-content: flex-end; padding: 6px; transition: 0.2s; }
+
+  /* Master Output & QR Modal */
+  .master-section { display: flex; justify-content: center; min-width: 120px; position: absolute; right: 20px; top: 50%; transform: translateY(-50%); }
+  .cue-btn-wrapper { position: relative; display: flex; flex-direction: column; align-items: center; }
+  .cue-btn { width: 110px; height: 64px; background: rgba(255,100,100,0.1); border: 2px solid #ff6b6b; border-radius: 4px; color: #ff6b6b; font-family: 'IBM Plex Mono'; font-size: 16px; font-weight: bold; cursor: pointer; transition: 0.2s; z-index: 2; }
+  .cue-btn:active { transform: scale(0.95); }
+  
+  .rec-dot { position: absolute; top: -15px; width: 10px; height: 10px; background: #ff0000; border-radius: 50%; display: none; box-shadow: 0 0 8px #ff0000; }
+  .rec-dot.active { display: block; animation: dotPulse 0.8s infinite; }
+
+  .qr-modal {
+    display: none; position: absolute; bottom: 80px; left: 50%; transform: translateX(-50%);
+    background: #fff; padding: 15px; border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+    text-align: center; color: #000; font-family: 'IBM Plex Sans'; z-index: 200; width: 180px;
+  }
+  .qr-modal.active { display: block; }
+  .qr-modal img { width: 100%; height: auto; border: 1px solid #ddd; margin-bottom: 8px; }
+  .qr-modal p { font-size: 12px; font-weight: 600; margin: 0; }
+
+  /* Recording Bubble */
+  .rec-bubble {
+    position: absolute; background: white; border: 1px solid #ccc; border-radius: 6px;
+    padding: 4px 8px; color: black; font-size: 12px; font-weight: bold;
+    display: flex; align-items: center; gap: 6px; top: -45px; left: 50%; transform: translateX(-50%);
+    z-index: 100; box-shadow: 0 4px 8px rgba(0,0,0,0.3); pointer-events: none;
+  }
+  .rec-bubble::after {
+    content: ''; position: absolute; bottom: -5px; left: 50%; transform: translateX(-50%);
+    border-width: 5px 5px 0; border-style: solid; border-color: white transparent transparent;
+  }
+
+</style>
+</head>
+<body>
+
+<div class="sensor-panel eeg">
+  <div class="sensor-img"><img src="Images/EEGsensor.png" alt="EEG" onerror="this.style.opacity='0'"></div>
+  <div class="speech-bubble" id="eegSpeech"><strong>Hi! I am an EEG sensor</strong> — I will turn on the grid boxes when you are focused.</div>
+</div>
+
+<div class="sequencer">
+  <div id="heartOverlay" class="sync-overlay heart">
+    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+  </div>
+  <div id="brainOverlay" class="sync-overlay brain">
+     <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16.5 16.5A2.5 2.5 0 0 1 14 19h-4a2.5 2.5 0 0 1-2.5-2.5v-1.12a5.51 5.51 0 0 1-1.8-1.57A4 4 0 0 1 4 10.5C4 8.57 5.57 7 7.5 7c.21 0 .42.02.63.06A6.48 6.48 0 0 1 12 3a6.48 6.48 0 0 1 3.87 4.06c.21-.04.42-.06.63-.06 1.93 0 3.5 1.57 3.5 3.5a4 4 0 0 1-1.7 3.31 5.51 5.51 0 0 1-1.8 1.57v1.12z"/></svg>
+  </div>
+
+  <div class="seq-header">
+    <div class="header-left">
+      <div class="step-tooltip visible" id="tooltip-step1">
+        <div class="step-badge">1</div> Start composing music using your biodata!
+      </div>
+      
+      <button class="btn-play pulse-green" id="btnPlay" title="Shortcut: Spacebar">
+        <img src="Images\Biobeat\36.png" alt="Play/Pause" onerror="this.src='data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'%23eee\'%3E%3Cpath d=\'M8 5v14l11-7z\'/%3E%3C/svg%3E'">
+      </button>
+      
+      <div class="tempo-group">
+        <img src="Images\Biobeat\37.png" class="dj-fader-icon" alt="DJ Fader" onerror="this.style.display='none'">
+        <span class="tempo-label">TEMPO</span>
+        <input type="range" id="tempoSlider" min="60" max="160" value="98">
+        <span class="tempo-value" id="tempoDisplay">98 bpm</span>
+        <img src="Images/metronome.png" id="metronomeBtn" class="metronome-icon" alt="Metronome" onerror="this.src='data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'%23fff\'%3E%3Cpath d=\'M12 2L8 22h8L12 2z\'/%3E%3C/svg%3E'">
+      </div>
+    </div>
+    
+    <div class="header-right">
+      <div class="status-badge" id="statusBadge">● Stopped</div>
+      
+      <div class="header-col">
+        <img src="Images\Biobeat\51.png" class="header-hint-img" alt="Shift + Reset" onerror="this.style.display='none'">
+        <button class="btn-text btn-clear" id="btnClear" title="Shortcut: Shift + Space">Reset</button>
+      </div>
+      
+      <div class="header-col">
+        <div class="bgm-group">
+          <div class="step-tooltip" id="tooltip-step2">
+            <div class="step-badge">2</div> Choose a BGM (bassline+melody+chord) to add to your music!
+          </div>
+          <img src="Images\Biobeat\52.png" class="header-hint-img" alt="Shift + 1/2/3" style="position:absolute; top:-18px; left:50%; transform:translateX(-50%);" onerror="this.style.display='none'">
+          
+          <span class="bgm-label">BGM:</span>
+          <button class="bgm-btn" data-scene="1" title="Shortcut: Shift + 1">1</button>
+          <button class="bgm-btn" data-scene="2" title="Shortcut: Shift + 2">2</button>
+          <button class="bgm-btn" data-scene="3" title="Shortcut: Shift + 3">3</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  
+  <div class="seq-scroll">
+    <div class="seq-body">
+      <div class="track-grid" id="trackGrid"></div>
+      <div class="step-numbers" id="stepNumbers"></div>
+    </div>
+  </div>
+</div>
+
+<div class="sensor-panel ppg">
+  <div class="sensor-img"><img src="Images/PPGsensor.png" alt="PPG" onerror="this.style.opacity='0'"></div>
+  <div class="speech-bubble" id="ppgSpeech"><strong>Hi! I am a PPG sensor</strong> — I will turn on the grid boxes according to your heartbeat.</div>
+</div>
+
+<div class="dotted-divider"></div>
+
+<div class="dj-controller">
+  
+  <div class="deck p1-deck">
+    <div class="mic-container">
+      <div class="step-tooltip" id="tooltip-step3-p1">
+        <div class="step-badge">3</div> <span id="caption-p1">P1, please record your voice!</span>
+      </div>
+      <span class="track-player p1" style="font-size: 14px;">P1</span>
+      <button class="mic-btn" id="micP1" title="Shortcut: M">🎤</button>
+      <span class="mic-label">Enable voice</span>
+    </div>
+    <div class="jogwheel-wrapper">
+      <img class="jogwheel" id="jogP1" src="Images\Biobeat\53.png" alt="Jogwheel P1" onerror="this.style.opacity='0'">
+      <div class="jog-center" id="jogCenterP1"></div>
+    </div>
+    <div class="pads-grid" id="padsP1">
+      <div class="pad" id="pad1" title="Shortcut: 1">1</div><div class="pad" id="pad2" title="Shortcut: 2">2</div>
+      <div class="pad" id="pad3" title="Shortcut: 3">3</div><div class="pad" id="pad4" title="Shortcut: 4">4</div>
+    </div>
+  </div>
+
+<div class="deck p2-deck">
+    <div class="pads-grid" id="padsP2">
+      <div class="pad" id="pad5" title="Shortcut: 5">1</div><div class="pad" id="pad6" title="Shortcut: 6">2</div>
+      <div class="pad" id="pad7" title="Shortcut: 7">3</div><div class="pad" id="pad8" title="Shortcut: 8">4</div>
+    </div>
+    <div class="jogwheel-wrapper">
+      <img class="jogwheel" id="jogP2" src="Images\Biobeat\53.png" alt="Jogwheel P2" onerror="this.style.opacity='0'">
+      <div class="jog-center" id="jogCenterP2"></div>
+    </div>
+    <div class="mic-container">
+      <div class="step-tooltip" id="tooltip-step3-p2">
+        <div class="step-badge">3</div> <span id="caption-p2">P2, please record your voice!</span>
+      </div>
+      <span class="track-player p2" style="font-size: 14px;">P2</span>
+      <button class="mic-btn" id="micP2" title="Shortcut: N">🎤</button>
+      <span class="mic-label">Enable voice</span>
+    </div>
+  </div>
+
+  <div class="master-section">
+    <div class="cue-btn-wrapper">
+      <div class="step-tooltip" id="tooltip-step4">
+        <div class="step-badge">4</div> Record your final track!
+      </div>
+      <div class="rec-dot" id="recDot"></div>
+      
+      <div class="qr-modal" id="qrModal">
+        <img src="Images/qr_code.png" alt="QR Code" onerror="this.src='data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 100 100\' fill=\'%23000\'%3E%3Crect width=\'100\' height=\'100\' fill=\'%23fff\'/%3E%3Crect x=\'10\' y=\'10\' width=\'30\' height=\'30\'/%3E%3Crect x=\'60\' y=\'10\' width=\'30\' height=\'30\'/%3E%3Crect x=\'10\' y=\'60\' width=\'30\' height=\'30\'/%3E%3Cpath d=\'M50 50h40v40H50z\' fill=\'none\' stroke=\'%23000\' stroke-width=\'10\'/%3E%3C/svg%3E'">
+        <p>Scan to take your music!</p>
+      </div>
+
+      <button class="cue-btn" id="cueBtn" title="Shortcut: R">cue<br><span style="font-size:10px; color:inherit;">Record Music</span></button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+"use strict";
+
+const STEPS = 32; 
+const SAMPLE_OPTIONS = [
+  { label: "Open Hat",   file: "Audio/hihat.mp3" },
+  { label: "Closed Hat", file: "Audio/closedhat.mp3"},
+  { label: "Clap",       file: "Audio/clap.mp3" },
+  { label: "Kick",       file: "Audio/kick.mp3" },
+];
+const TRACKS = [
+  { sensorType: "eeg", player: "P1", defaultIdx: 0, sensorRow: true  },
+  { sensorType: "eeg", player: "P2", defaultIdx: 1, sensorRow: false },
+  { sensorType: "ppg", player: "P1", defaultIdx: 2, sensorRow: true  },
+  { sensorType: "ppg", player: "P2", defaultIdx: 3, sensorRow: false },
+];
+
+const state = {
+  playing: false, step: 0, bpm: 98,
+  grid: Array.from({ length: TRACKS.length }, () => new Array(STEPS).fill(false)),
+  sampleFiles: TRACKS.map(t => SAMPLE_OPTIONS[t.defaultIdx].file),
+  intervalId: null, currentPhase: 1, 
+  metronomeOn: false, finalRecordingPhase: 0 // 0=idle, 1=recording, 2=done (QR)
+};
+
+/* === AUDIO SYSTEM === */
+const audioCache = {};
+SAMPLE_OPTIONS.forEach(opt => {
+  audioCache[opt.file] = new Audio(opt.file);
+  audioCache[opt.file].load();
+});
+
+function playSound(file) {
+  try {
+    const sound = audioCache[file].cloneNode();
+    sound.volume = 0.8;
+    sound.play().catch(e => {});
+  } catch(e) {}
+}
+
+// Simple Metronome Beep Generator (Requires user interaction first, like pressing Play)
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+function playMetronomeTick(isBeat) {
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.type = "sine";
+  osc.frequency.value = isBeat ? 1200 : 800; // Higher pitch on beat 1
+  gain.gain.setValueAtTime(1, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.05);
+  osc.start(audioCtx.currentTime);
+  osc.stop(audioCtx.currentTime + 0.05);
+}
+
+const trackGridEl   = document.getElementById("trackGrid");
+const stepNumbersEl = document.getElementById("stepNumbers");
+const btnPlay       = document.getElementById("btnPlay");
+const btnClear      = document.getElementById("btnClear");
+const bgmBtns       = document.querySelectorAll(".bgm-btn");
+const cueBtn        = document.getElementById("cueBtn");
+const statusBadge   = document.getElementById("statusBadge");
+
+// Tooltips & Helpers
+const tt1 = document.getElementById("tooltip-step1");
+const tt2 = document.getElementById("tooltip-step2");
+const tt3_p1 = document.getElementById("tooltip-step3-p1");
+const tt3_p2 = document.getElementById("tooltip-step3-p2");
+const tt4 = document.getElementById("tooltip-step4");
+const cap_p1 = document.getElementById("caption-p1");
+const cap_p2 = document.getElementById("caption-p2");
+const recDot = document.getElementById("recDot");
+const qrModal = document.getElementById("qrModal");
+
+let stepCells = Array.from({ length: TRACKS.length }, () => new Array(STEPS));
+let stepNumEls = new Array(STEPS);
+
+/* === BUILD DOM === */
+function buildDOM() {
+  TRACKS.forEach((track, ti) => {
+    if (track.sensorRow) {
+      const sensorCell = document.createElement("div");
+      sensorCell.className = "track-sensor"; sensorCell.style.gridRow = `span 2`;
+      const imgWrapper = document.createElement("div");
+      imgWrapper.className = `track-sensor-img ${track.sensorType}-img`;
+      // Put a fallback label inside just in case the image completely fails
+      imgWrapper.innerHTML = `<span class="sensor-fallback-text">${track.sensorType.toUpperCase()}</span><img src="Images/${track.sensorType.toUpperCase()}sensor.png" onerror="this.style.opacity='0'">`;
+      sensorCell.appendChild(imgWrapper); trackGridEl.appendChild(sensorCell);
+    }
+    
+    const playerLabel = document.createElement("div");
+    playerLabel.className = `track-player ${track.player.toLowerCase()}${track.sensorType === "ppg" ? " ppg-row" : ""}`;
+    playerLabel.textContent = track.player; trackGridEl.appendChild(playerLabel);
+    
+    const select = document.createElement("select"); select.className = "track-select";
+    SAMPLE_OPTIONS.forEach((opt, oi) => {
+      const option = document.createElement("option"); option.value = opt.file; option.textContent = opt.label;
+      if (oi === track.defaultIdx) option.selected = true; select.appendChild(option);
+    }); 
+    select.addEventListener("change", () => { state.sampleFiles[ti] = select.value; });
+    trackGridEl.appendChild(select);
+    
+    for (let si = 0; si < STEPS; si++) {
+      const cell = document.createElement("div"); cell.className = "step-cell";
+      cell.addEventListener("click", () => {
+        state.grid[ti][si] = !state.grid[ti][si];
+        cell.classList.toggle("active", state.grid[ti][si]);
+        updateClearButtonGlow();
+      });
+      trackGridEl.appendChild(cell); stepCells[ti][si] = cell;
+    }
+  });
+  
+  for (let i = 0; i < 3; i++) stepNumbersEl.appendChild(document.createElement("div"));
+  for (let si = 0; si < STEPS; si++) {
+    const num = document.createElement("span"); num.className = "step-num" + ((si % 4 === 0) ? " beat" : "");
+    num.textContent = si + 1; stepNumbersEl.appendChild(num); stepNumEls[si] = num;
+  }
+}
+
+/* === LOGIC & BEHAVIORS === */
+function hasActiveGrid() {
+  return state.grid.some(row => row.some(cell => cell === true));
+}
+
+// Reset continuously pulses if grid is active
+function updateClearButtonGlow() {
+  if (hasActiveGrid()) {
+    btnClear.classList.add("pulse-orange");
+  } else {
+    btnClear.classList.remove("pulse-orange");
+  }
+}
+
+// Clock logic
+function onTick() {
+  const si = state.step; const prevStep = (si - 1 + STEPS) % STEPS;
+  let filesToPlay = [];
+
+  // Metronome Check
+  if (state.metronomeOn && si % 4 === 0) {
+    playMetronomeTick(si === 0);
+  }
+
+  for (let ti = 0; ti < TRACKS.length; ti++) {
+    stepCells[ti][prevStep]?.classList.remove("playhead-col"); 
+    stepCells[ti][si]?.classList.add("playhead-col");
+    if (state.grid[ti][si]) filesToPlay.push(state.sampleFiles[ti]);
+  }
+
+  const openHat = "Audio/hihat.mp3";
+  const closedHat = "Audio/closedhat.mp3";
+  if (filesToPlay.includes(openHat) && filesToPlay.includes(closedHat)) {
+    filesToPlay = filesToPlay.filter(f => f !== openHat);
+  }
+  filesToPlay.forEach(file => playSound(file));
+
+  if (stepNumEls[prevStep]) stepNumEls[prevStep].classList.remove("playhead-num");
+  if (stepNumEls[si]) stepNumEls[si].classList.add("playhead-num");
+  state.step = (si + 1) % STEPS;
+}
+
+// Play/Pause
+btnPlay.addEventListener("click", () => {
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+
+  if (state.currentPhase === 1) {
+    state.currentPhase = 2;
+    tt1.classList.remove("visible"); tt2.classList.add("visible");
+    bgmBtns.forEach(b => b.classList.add("pulse-blue"));
+  }
+  
+  state.playing = !state.playing;
+  
+  if (state.playing) {
+    btnPlay.classList.remove("pulse-green");
+    btnPlay.classList.add("solid-green");
+    statusBadge.textContent = "▶ Playing";
+    statusBadge.classList.add("playing");
+    if (!state.intervalId) state.intervalId = setInterval(onTick, (60000 / state.bpm) / 4);
+  } else {
+    btnPlay.classList.remove("solid-green");
+    statusBadge.textContent = "● Stopped";
+    statusBadge.classList.remove("playing");
+    clearInterval(state.intervalId);
+    state.intervalId = null;
+  }
+});
+
+// Tempo Fader
+const tempoSlider = document.getElementById("tempoSlider");
+const tempoDisplay = document.getElementById("tempoDisplay");
+tempoSlider.addEventListener("input", (e) => {
+  state.bpm = parseInt(e.target.value, 10);
+  tempoDisplay.textContent = `${state.bpm} bpm`;
+  // Restart interval immediately if playing
+  if (state.playing) {
+    clearInterval(state.intervalId);
+    state.intervalId = setInterval(onTick, (60000 / state.bpm) / 4);
+  }
+});
+
+// Metronome Toggle
+const metronomeBtn = document.getElementById("metronomeBtn");
+metronomeBtn.addEventListener("click", () => {
+  state.metronomeOn = !state.metronomeOn;
+  metronomeBtn.classList.toggle("active", state.metronomeOn);
+});
+
+// Reset Button
+btnClear.addEventListener("click", () => {
+  state.grid.forEach(row => row.fill(false));
+  document.querySelectorAll('.step-cell.active').forEach(c => c.classList.remove('active'));
+  updateClearButtonGlow();
+});
+
+// Step 2: BGM
+bgmBtns.forEach(btn => {
+  btn.addEventListener("click", () => {
+    if (state.currentPhase === 2) {
+      state.currentPhase = 3; 
+      tt2.classList.remove("visible");
+      tt3_p1.classList.add("visible"); tt3_p2.classList.add("visible");
+      document.getElementById("micP1").classList.add("pulse-blue");
+      document.getElementById("micP2").classList.add("pulse-blue");
+    }
+    bgmBtns.forEach(b => { b.classList.remove("pulse-blue"); b.classList.remove("solid-blue"); });
+    btn.classList.add("solid-blue");
+  });
+});
+
+// 3-Second Recording Simulation Helper
+function triggerRecordingCountdown(element) {
+  if (element.classList.contains("recording-active") || element.classList.contains("recorded-audio")) return;
+  element.classList.add("recording-active");
+  element.classList.remove("pulse-blue");
+
+  const bubble = document.createElement("div");
+  bubble.className = "rec-bubble"; element.appendChild(bubble);
+
+  let ticks = 3;
+  bubble.innerHTML = `🎙️ <span style="font-size:10px">|||||</span> ${ticks}`;
+  
+  const recInt = setInterval(() => {
+    ticks--;
+    if(ticks > 0) {
+      bubble.innerHTML = `🎙️ <span style="font-size:10px">|||||</span> ${ticks}`;
+    } else {
+      clearInterval(recInt); bubble.remove();
+      element.classList.remove("recording-active"); element.classList.add("recorded-audio"); 
+    }
+  }, 1000);
+}
+
+// Step 3: Mic & Decks
+function setupDeck(deckId) {
+  const micBtn = document.getElementById(`mic${deckId}`);
+  const jog = document.getElementById(`jog${deckId}`);
+  const center = document.getElementById(`jogCenter${deckId}`);
+  const pads = document.getElementById(`pads${deckId}`).querySelectorAll('.pad');
+  const caption = document.getElementById(`caption-${deckId.toLowerCase()}`);
+  
+  micBtn.addEventListener("click", () => {
+    micBtn.classList.remove("pulse-blue"); micBtn.classList.toggle("solid-blue");
+    
+    if (micBtn.classList.contains("solid-blue")) {
+      caption.textContent = "Trigger the relevant control to record audio into them.";
+      jog.classList.add("pulse-blue");
+      if(!center.classList.contains("recorded-audio")) center.classList.add("pulse-blue");
+      pads.forEach(p => { if(!p.classList.contains("recorded-audio")) p.classList.add("pulse-blue"); });
+      
+      // TRIGGER STEP 4
+      if (state.currentPhase === 3) {
+        state.currentPhase = 4;
+        tt3_p1.classList.remove("visible"); tt3_p2.classList.remove("visible");
+        tt4.classList.add("visible");
+        cueBtn.classList.add("pulse-red");
+      }
+      
+    } else {
+      caption.textContent = `${deckId}, please record your voice!`;
+      jog.classList.remove("pulse-blue"); center.classList.remove("pulse-blue");
+      pads.forEach(p => p.classList.remove("pulse-blue"));
+    }
+  });
+
+  center.addEventListener("click", () => { if (micBtn.classList.contains("solid-blue")) triggerRecordingCountdown(center); });
+  pads.forEach(pad => { pad.addEventListener("click", () => { if (micBtn.classList.contains("solid-blue")) triggerRecordingCountdown(pad); }); });
+}
+setupDeck("P1"); setupDeck("P2");
+
+// Step 4: Cue / Final Record Logic
+cueBtn.addEventListener("click", () => {
+  if (state.currentPhase === 4 && state.finalRecordingPhase === 0) {
+    // Start Recording
+    state.finalRecordingPhase = 1;
+    tt4.classList.remove("visible");
+    cueBtn.classList.remove("pulse-red");
+    recDot.classList.add("active");
+  } else if (state.finalRecordingPhase === 1) {
+    // Stop Recording, show QR
+    state.finalRecordingPhase = 2;
+    recDot.classList.remove("active");
+    qrModal.classList.add("active");
+  } else if (state.finalRecordingPhase === 2) {
+    // Optional: Hide QR code if clicked again
+    state.finalRecordingPhase = 0;
+    qrModal.classList.remove("active");
+    if(state.currentPhase === 4) cueBtn.classList.add("pulse-red"); // reset to step 4 state
+  }
+});
+
+// Sync Mock Helpers 
+let attentionSyncCount = 0; let heartSyncCount = 0;
+window.triggerAttentionSync = function() {
+  attentionSyncCount++;
+  const overlay = document.getElementById("brainOverlay"); const speech = document.getElementById("eegSpeech");
+  const randPercent = Math.floor(Math.random() * 20) + 80; 
+  overlay.classList.add("active"); speech.classList.add("sync-active-brain");
+  speech.innerHTML = `<strong>Attention rate in sync: ${randPercent}%!</strong><br>Sync count: ${attentionSyncCount}`;
+  setTimeout(() => {
+    overlay.classList.remove("active"); speech.classList.remove("sync-active-brain");
+    speech.innerHTML = `<strong>Hi! I am an EEG sensor</strong> — I will turn on the grid boxes when you are focused.`;
+  }, 3000);
+};
+
+window.triggerHeartSync = function() {
+  heartSyncCount++;
+  const overlay = document.getElementById("heartOverlay"); const speech = document.getElementById("ppgSpeech");
+  const randBPM = Math.floor(Math.random() * 40) + 70; 
+  overlay.classList.add("active"); speech.classList.add("sync-active-heart");
+  speech.innerHTML = `<strong>Heart BPM in sync: ${randBPM} BPM!</strong><br>Sync count: ${heartSyncCount}`;
+  setTimeout(() => {
+    overlay.classList.remove("active"); speech.classList.remove("sync-active-heart");
+    speech.innerHTML = `<strong>Hi! I am a PPG sensor</strong> — I will turn on the grid boxes according to your heartbeat.`;
+  }, 3000);
+};
+
+/* === KEYBOARD (MIDI) MAPPING === */
+document.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT') return;
+  if (e.shiftKey) {
+    if (e.code === 'Space') { e.preventDefault(); btnClear.click(); return; }
+    if (e.code === 'Digit1') { e.preventDefault(); document.querySelector('.bgm-btn[data-scene="1"]').click(); return; }
+    if (e.code === 'Digit2') { e.preventDefault(); document.querySelector('.bgm-btn[data-scene="2"]').click(); return; }
+    if (e.code === 'Digit3') { e.preventDefault(); document.querySelector('.bgm-btn[data-scene="3"]').click(); return; }
+  } else {
+    if (e.code === 'Space') { e.preventDefault(); btnPlay.click(); }
+    if (e.code === 'KeyM') { e.preventDefault(); document.getElementById('micP1').click(); }
+    if (e.code === 'KeyN') { e.preventDefault(); document.getElementById('micP2').click(); }
+    if (e.code === 'KeyR') { e.preventDefault(); cueBtn.click(); }
+    if (e.code === 'Digit1') { e.preventDefault(); document.getElementById('pad1').click(); }
+    if (e.code === 'Digit2') { e.preventDefault(); document.getElementById('pad2').click(); }
+    if (e.code === 'Digit3') { e.preventDefault(); document.getElementById('pad3').click(); }
+    if (e.code === 'Digit4') { e.preventDefault(); document.getElementById('pad4').click(); }
+    if (e.code === 'Digit5') { e.preventDefault(); document.getElementById('pad5').click(); }
+    if (e.code === 'Digit6') { e.preventDefault(); document.getElementById('pad6').click(); }
+    if (e.code === 'Digit7') { e.preventDefault(); document.getElementById('pad7').click(); }
+    if (e.code === 'Digit8') { e.preventDefault(); document.getElementById('pad8').click(); }
+    if (e.code === 'KeyQ') window.triggerAttentionSync();
+    if (e.code === 'KeyW') window.triggerHeartSync();
+  }
+});
+
+buildDOM();
+</script>
+</body>
+</html>

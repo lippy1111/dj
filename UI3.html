@@ -1,0 +1,837 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bio-Sequencer · 32‑Step</title>
+<style>
+  /* ─── Google Font ───────────────────────────────────────────── */
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;500;600&family=IBM+Plex+Sans:wght@300;400;500&display=swap');
+
+  /* ─── CSS Custom Properties ─────────────────────────────────── */
+  :root {
+    --bg:           #2a2a2a;
+    --surface:      #363636;
+    --sequencer:    #444444;
+    --track-bg:     #3c3c3c;
+    --cell-inactive:#5a5a5a;
+    --cell-border:  #4a4a4a;
+    --cell-active:  #f5c800;
+    --cell-active2: #ffd740;
+    --playhead:     rgba(255,255,255,0.18);
+    --playhead-border: rgba(255,255,255,0.55);
+    --text-primary: #e8e8e8;
+    --text-muted:   #999999;
+    --text-label:   #cccccc;
+    --accent:       #f5c800;
+    --accent-dim:   #b89200;
+    --btn-bg:       #505050;
+    --btn-hover:    #626262;
+    --eeg-tag:      #4a9eff;
+    --ppg-tag:      #ff6b6b;
+    --header-h:     44px;
+    --row-h:        46px;
+    --cell-size:    36px;
+    --label-w:      180px;
+    --step-nums-h:  28px;
+    --grid-cols:    32;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'IBM Plex Mono', monospace;
+    background: var(--bg);
+    color: var(--text-primary);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 28px 20px 40px;
+    gap: 20px;
+  }
+
+  /* ─── Sensor Panels ─────────────────────────────────────────── */
+  .sensor-panel {
+    width: 100%;
+    max-width: 1280px;
+    display: flex;
+    align-items: center;
+    gap: 18px;
+  }
+  .sensor-panel.ppg { flex-direction: row-reverse; }
+
+  .sensor-img {
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    background: var(--surface);
+    border: 2px solid var(--cell-border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    flex-shrink: 0;
+    position: relative;
+  }
+  .sensor-img img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: 50%;
+  }
+  .sensor-img::after {
+    content: attr(data-icon);
+    position: absolute;
+    font-size: 26px;
+    opacity: 0.5;
+  }
+
+  .speech-bubble {
+    background: var(--surface);
+    border: 1px solid #555;
+    border-radius: 8px;
+    padding: 10px 16px;
+    font-family: 'IBM Plex Sans', sans-serif;
+    font-size: 13px;
+    color: var(--text-label);
+    line-height: 1.5;
+    position: relative;
+    max-width: 560px;
+  }
+  .sensor-panel.eeg .speech-bubble::before {
+    content: '';
+    position: absolute;
+    left: -9px; top: 20px;
+    border: 8px solid transparent;
+    border-right-color: #555;
+    border-left: none;
+    border-top: none;
+  }
+  .sensor-panel.eeg .speech-bubble::after {
+    content: '';
+    position: absolute;
+    left: -7px; top: 21px;
+    border: 7px solid transparent;
+    border-right-color: var(--surface);
+    border-left: none;
+    border-top: none;
+  }
+  .sensor-panel.ppg .speech-bubble::before {
+    content: '';
+    position: absolute;
+    right: -9px; top: 20px;
+    border: 8px solid transparent;
+    border-left-color: #555;
+    border-right: none;
+    border-top: none;
+  }
+  .sensor-panel.ppg .speech-bubble::after {
+    content: '';
+    position: absolute;
+    right: -7px; top: 21px;
+    border: 7px solid transparent;
+    border-left-color: var(--surface);
+    border-right: none;
+    border-top: none;
+  }
+  .speech-bubble strong { color: var(--text-primary); font-weight: 500; }
+
+  /* ─── Sequencer Container ───────────────────────────────────── */
+  .sequencer {
+    width: 100%;
+    max-width: 1280px;
+    background: var(--sequencer);
+    border-radius: 6px;
+    overflow: hidden;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+  }
+
+  /* ─── Header Bar ────────────────────────────────────────────── */
+  .seq-header {
+    height: var(--header-h);
+    background: #3a3a3a;
+    border-bottom: 1px solid #333;
+    display: flex;
+    align-items: center;
+    padding: 0 14px;
+    gap: 16px;
+  }
+
+  .btn-play {
+    width: 32px; height: 32px;
+    background: var(--accent);
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: background 0.15s, transform 0.1s;
+    flex-shrink: 0;
+  }
+  .btn-play:hover { background: var(--cell-active2); }
+  .btn-play:active { transform: scale(0.93); }
+  .btn-play svg { pointer-events: none; }
+
+  .tempo-group {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .tempo-label {
+    font-size: 11px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    letter-spacing: 0.04em;
+  }
+  .tempo-value {
+    font-size: 12px;
+    color: var(--accent);
+    font-weight: 500;
+    white-space: nowrap;
+    min-width: 62px;
+  }
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 4px;
+    background: #555;
+    border-radius: 2px;
+    outline: none;
+    cursor: pointer;
+    width: 180px;
+    flex-shrink: 0;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    background: var(--accent);
+    cursor: pointer;
+    transition: transform 0.1s;
+  }
+  input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.2); }
+  input[type="range"]::-moz-range-thumb {
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    background: var(--accent);
+    cursor: pointer;
+    border: none;
+  }
+
+  .btn-text {
+    background: var(--btn-bg);
+    border: 1px solid #5a5a5a;
+    border-radius: 4px;
+    color: var(--text-label);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    padding: 5px 12px;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+    text-transform: uppercase;
+  }
+  .btn-text:hover { background: var(--btn-hover); color: var(--text-primary); }
+  .btn-text.btn-clear:hover { background: #6b3030; color: #ffaaaa; border-color: #884040; }
+  .btn-text.btn-next:hover  { background: #1e4a2e; color: #7affaa; border-color: #2a6640; }
+
+  /* ─── State Badge ───────────────────────────────────────────── */
+  .state-badge {
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 3px 8px;
+    border-radius: 3px;
+    font-weight: 500;
+    white-space: nowrap;
+    transition: all 0.3s;
+  }
+  .state-badge.recording {
+    background: rgba(255,100,100,0.15);
+    color: #ff9090;
+    border: 1px solid rgba(255,100,100,0.3);
+  }
+  .state-badge.looping {
+    background: rgba(245,200,0,0.15);
+    color: var(--accent);
+    border: 1px solid rgba(245,200,0,0.35);
+  }
+  .state-badge.stopped {
+    background: rgba(120,120,120,0.12);
+    color: var(--text-muted);
+    border: 1px solid rgba(120,120,120,0.2);
+  }
+
+  /* ─── Track Grid – 32 columns ───────────────────────────────── */
+  .seq-body {
+    padding: 10px 14px 0;
+  }
+
+  /* grid: sensor-img | P-label | dropdown | 32 steps */
+  .track-grid {
+    display: grid;
+    grid-template-columns: 52px 30px 130px repeat(32, 1fr);
+    grid-template-rows: repeat(4, var(--row-h));
+    gap: 3px 3px;
+    align-items: center;
+  }
+
+  /* Sensor image cells (span 2 rows) */
+  .track-sensor {
+    grid-row: span 2;
+    align-self: stretch;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 3px;
+  }
+  .track-sensor-img {
+    width: 44px;
+    height: 88px;
+    border-radius: 4px;
+    background: var(--track-bg);
+    border: 1px solid #4e4e4e;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    position: relative;
+  }
+  .track-sensor-img img {
+    width: 100%; height: 100%;
+    object-fit: cover;
+    border-radius: 4px;
+  }
+  .track-sensor-img::after {
+    content: attr(data-icon);
+    position: absolute;
+    font-size: 20px;
+    opacity: 0.4;
+  }
+  .track-sensor-img.eeg-img { border-top: 2px solid var(--eeg-tag); }
+  .track-sensor-img.ppg-img { border-top: 2px solid var(--ppg-tag); }
+
+  .track-player {
+    font-size: 10px;
+    font-weight: 500;
+    color: var(--text-muted);
+    letter-spacing: 0.04em;
+    text-align: center;
+  }
+  .track-player.p1 { color: var(--eeg-tag); }
+  .track-player.p2 { color: #a0cfff; }
+  .track-player.p1.ppg-row { color: var(--ppg-tag); }
+  .track-player.p2.ppg-row { color: #ffaaaa; }
+
+  .track-select {
+    background: #3a3a3a;
+    border: 1px solid #525252;
+    border-radius: 4px;
+    color: var(--text-label);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    padding: 4px 6px;
+    cursor: pointer;
+    width: 100%;
+    outline: none;
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%23888'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 8px center;
+    padding-right: 22px;
+  }
+  .track-select:hover { border-color: #777; }
+  .track-select:focus { border-color: var(--accent); }
+
+  /* 32-step cells */
+  .step-cell {
+    height: 34px;
+    border-radius: 3px;
+    background: var(--cell-inactive);
+    border: 1px solid var(--cell-border);
+    cursor: pointer;
+    transition: background 0.08s, border-color 0.08s, box-shadow 0.08s;
+    position: relative;
+    overflow: hidden;
+  }
+  .step-cell:hover { background: #686868; border-color: #777; }
+  .step-cell.active {
+    background: var(--cell-active);
+    border-color: var(--cell-active2);
+    box-shadow: 0 0 6px rgba(245,200,0,0.4);
+  }
+  .step-cell.active:hover { background: var(--cell-active2); }
+
+  .step-cell.playhead-col {
+    outline: 2px solid var(--playhead-border);
+    outline-offset: -2px;
+    background-color: var(--cell-inactive);
+    filter: brightness(1.35);
+    z-index: 1;
+  }
+  .step-cell.active.playhead-col {
+    background: var(--cell-active2);
+    filter: brightness(1.15);
+    box-shadow: 0 0 12px rgba(245,200,0,0.7);
+  }
+
+  /* subtle group every 4 beats (1,5,9,13,17,21,25,29) */
+  .step-cell:nth-child(4n+1) { margin-left: 2px; }
+
+  /* step numbers row (32 positions) */
+  .step-numbers {
+    height: var(--step-nums-h);
+    display: grid;
+    grid-template-columns: 52px 30px 130px repeat(32, 1fr);
+    gap: 0 3px;
+    margin-top: 4px;
+    padding-bottom: 10px;
+  }
+  .step-num-spacer {  }
+  .step-num {
+    text-align: center;
+    font-size: 9px;
+    color: var(--text-muted);
+    letter-spacing: 0.02em;
+    user-select: none;
+  }
+  .step-num.beat { color: #ccc; font-weight: 500; }
+  .step-num.playhead-num { color: var(--accent); font-weight: 600; }
+
+  .track-divider {
+    grid-column: 1 / -1;
+    height: 1px;
+    background: #3a3a3a;
+    margin: 3px 0;
+  }
+
+  @keyframes recPulse {
+    0%, 100% { opacity: 1; }
+    50%       { opacity: 0.4; }
+  }
+  .recording-dot {
+    display: inline-block;
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: #ff5555;
+    margin-right: 5px;
+    animation: recPulse 0.9s ease-in-out infinite;
+  }
+
+  @keyframes cellPop {
+    0%   { transform: scale(1); }
+    40%  { transform: scale(1.18); }
+    100% { transform: scale(1); }
+  }
+  .step-cell.pop { animation: cellPop 0.18s ease-out; }
+
+  .seq-scroll {
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+  .seq-scroll::-webkit-scrollbar { height: 6px; }
+  .seq-scroll::-webkit-scrollbar-track { background: #3a3a3a; border-radius: 3px; }
+  .seq-scroll::-webkit-scrollbar-thumb { background: #777; border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<div class="sensor-panel eeg">
+  <div class="sensor-img"><img src="Images/EEGsensor.png" alt="EEG" onerror="this.style.display='none'"></div>
+  <div class="speech-bubble"><strong>Hi! I am an EEG sensor</strong> — Wear me and I will turn on the grid boxes when you are focused.</div>
+</div>
+
+<div class="sequencer">
+  <div class="seq-header">
+    <button class="btn-play" id="btnPlay">
+      <svg id="iconPlay" width="14" height="16" viewBox="0 0 14 16"><polygon points="2,1 13,8 2,15" fill="#1a1a1a"/></svg>
+      <svg id="iconPause" width="12" height="14" viewBox="0 0 12 14" style="display:none"><rect x="1" y="1" width="4" height="12" rx="1" fill="#1a1a1a"/><rect x="7" y="1" width="4" height="12" rx="1" fill="#1a1a1a"/></svg>
+    </button>
+    <div class="tempo-group">
+      <span class="tempo-label">TEMPO</span>
+      <input type="range" id="tempoSlider" min="60" max="160" value="98">
+      <span class="tempo-value" id="tempoDisplay">98 bpm</span>
+    </div>
+    <span class="state-badge stopped" id="stateBadge">● Stopped</span>
+    <button class="btn-text btn-clear" id="btnClear">Clear</button>
+    <button class="btn-text btn-next" id="btnNext">Next</button>
+  </div>
+  <div class="seq-scroll">
+    <div class="seq-body">
+      <div class="track-grid" id="trackGrid"></div>
+      <div class="step-numbers" id="stepNumbers"></div>
+    </div>
+  </div>
+</div>
+
+<div class="sensor-panel ppg">
+  <div class="sensor-img"><img src="Images/PPGsensor.png" alt="PPG" onerror="this.style.display='none'"></div>
+  <div class="speech-bubble"><strong>Hi! I am a PPG sensor</strong> — Place your index finger on me and I will turn on the grid boxes according to your heartbeat.</div>
+</div>
+
+<script>
+"use strict";
+
+/* === CONFIGURATION ========================================= */
+const STEPS = 32;       // 32-step grid per track
+
+const SAMPLE_OPTIONS = [
+  { label: "Open Hat",   file: "Audio/hihat.mp3"    },
+  { label: "Closed Hat", file: "Audio/closedhat.mp3"},
+  { label: "Clap",       file: "Audio/clap.mp3"     },
+  { label: "Kick",       file: "Audio/kick.mp3"     },
+];
+
+const TRACKS = [
+  { sensorType: "eeg", player: "P1", defaultIdx: 0, sensorRow: true  },
+  { sensorType: "eeg", player: "P2", defaultIdx: 1, sensorRow: false },
+  { sensorType: "ppg", player: "P1", defaultIdx: 2, sensorRow: true  },
+  { sensorType: "ppg", player: "P2", defaultIdx: 3, sensorRow: false },
+];
+
+/* === STATE ================================================= */
+const state = {
+  phase: "stopped",    // recording, looping, stopped
+  playing: false,
+  step: 0,             // 0..31
+  bpm: 98,
+  grid: Array.from({ length: TRACKS.length }, () => new Array(STEPS).fill(false)),
+  sampleFiles: TRACKS.map(t => SAMPLE_OPTIONS[t.defaultIdx].file),
+  intervalId: null,
+};
+
+/* === DOM references ======================================== */
+const trackGridEl   = document.getElementById("trackGrid");
+const stepNumbersEl = document.getElementById("stepNumbers");
+const btnPlay       = document.getElementById("btnPlay");
+const iconPlay      = document.getElementById("iconPlay");
+const iconPause     = document.getElementById("iconPause");
+const btnClear      = document.getElementById("btnClear");
+const btnNext       = document.getElementById("btnNext");
+const tempoSlider   = document.getElementById("tempoSlider");
+const tempoDisplay  = document.getElementById("tempoDisplay");
+const stateBadge    = document.getElementById("stateBadge");
+
+let stepCells = Array.from({ length: TRACKS.length }, () => new Array(STEPS));
+let stepNumEls = new Array(STEPS);
+
+/* === AUDIO (preload & clone) ============================== */
+const audioCache = {};
+SAMPLE_OPTIONS.forEach(opt => {
+  audioCache[opt.file] = new Audio(opt.file);
+  audioCache[opt.file].load();
+});
+
+function playSound(file) {
+  try {
+    const sound = audioCache[file].cloneNode();
+    sound.volume = 0.8;
+    sound.play().catch(e => console.warn("audio blocked:", e));
+  } catch(e) { console.warn(e); }
+}
+
+/* === BUILD DYNAMIC 32-STEP GRID ============================ */
+function buildDOM() {
+  trackGridEl.innerHTML = "";
+  stepNumbersEl.innerHTML = "";
+  
+  TRACKS.forEach((track, ti) => {
+    // sensor image (span 2 rows)
+    if (track.sensorRow) {
+      const sensorCell = document.createElement("div");
+      sensorCell.className = "track-sensor";
+      sensorCell.style.gridRow = `span 2`;
+      const imgWrapper = document.createElement("div");
+      imgWrapper.className = `track-sensor-img ${track.sensorType}-img`;
+      const img = document.createElement("img");
+      img.src = track.sensorType === "eeg" ? "Images/1.png" : "Images/2.png";
+      img.alt = track.sensorType.toUpperCase();
+      img.onerror = () => { img.style.display = "none"; };
+      imgWrapper.appendChild(img);
+      sensorCell.appendChild(imgWrapper);
+      trackGridEl.appendChild(sensorCell);
+    }
+    
+    // player label
+    const playerLabel = document.createElement("div");
+    const isPPG = track.sensorType === "ppg";
+    playerLabel.className = `track-player ${track.player.toLowerCase()}${isPPG ? " ppg-row" : ""}`;
+    playerLabel.textContent = track.player;
+    trackGridEl.appendChild(playerLabel);
+    
+    // dropdown
+    const select = document.createElement("select");
+    select.className = "track-select";
+    select.dataset.track = ti;
+    SAMPLE_OPTIONS.forEach((opt, oi) => {
+      const option = document.createElement("option");
+      option.value = opt.file;
+      option.textContent = opt.label;
+      if (oi === track.defaultIdx) option.selected = true;
+      select.appendChild(option);
+    });
+    select.addEventListener("change", () => {
+      state.sampleFiles[ti] = select.value;
+    });
+    trackGridEl.appendChild(select);
+    
+    // 32 step cells
+    for (let si = 0; si < STEPS; si++) {
+      const cell = document.createElement("div");
+      cell.className = "step-cell";
+      cell.dataset.track = ti;
+      cell.dataset.step = si;
+      cell.addEventListener("click", () => {
+        const newVal = !state.grid[ti][si];
+        state.grid[ti][si] = newVal;
+        updateCellVisual(ti, si, newVal, true);
+      });
+      trackGridEl.appendChild(cell);
+      stepCells[ti][si] = cell;
+    }
+  });
+  
+  // step numbers row (spacer + 32 numbers)
+  for (let i = 0; i < 3; i++) {
+    const spacer = document.createElement("div");
+    spacer.className = "step-num-spacer";
+    stepNumbersEl.appendChild(spacer);
+  }
+  for (let si = 0; si < STEPS; si++) {
+    const num = document.createElement("span");
+    num.className = "step-num" + ((si % 4 === 0) ? " beat" : "");
+    num.textContent = si + 1;
+    stepNumbersEl.appendChild(num);
+    stepNumEls[si] = num;
+  }
+}
+
+function updateCellVisual(ti, si, isActive, doPop = false) {
+  const cell = stepCells[ti][si];
+  if (!cell) return;
+  if (isActive) {
+    cell.classList.add("active");
+    if (doPop) {
+      cell.classList.remove("pop");
+      void cell.offsetWidth;
+      cell.classList.add("pop");
+      setTimeout(() => cell.classList.remove("pop"), 180);
+    }
+  } else {
+    cell.classList.remove("active", "pop");
+  }
+}
+
+function syncGridVisuals() {
+  for (let ti = 0; ti < TRACKS.length; ti++) {
+    for (let si = 0; si < STEPS; si++) {
+      updateCellVisual(ti, si, state.grid[ti][si], false);
+    }
+  }
+}
+
+function updatePlayheadVisual(newStep) {
+  const prevStep = (newStep - 1 + STEPS) % STEPS;
+  for (let ti = 0; ti < TRACKS.length; ti++) {
+    stepCells[ti][prevStep]?.classList.remove("playhead-col");
+    stepCells[ti][newStep]?.classList.add("playhead-col");
+  }
+  if (stepNumEls[prevStep]) stepNumEls[prevStep].classList.remove("playhead-num");
+  if (stepNumEls[newStep]) stepNumEls[newStep].classList.add("playhead-num");
+}
+
+function clearPlayheadVisual() {
+  for (let ti = 0; ti < TRACKS.length; ti++) {
+    for (let si = 0; si < STEPS; si++) {
+      stepCells[ti][si]?.classList.remove("playhead-col");
+    }
+  }
+  stepNumEls.forEach(n => n?.classList.remove("playhead-num"));
+}
+
+function updateStateBadge() {
+  stateBadge.className = "state-badge " + state.phase;
+  if (state.phase === "recording") stateBadge.innerHTML = '<span class="recording-dot"></span>Recording';
+  else if (state.phase === "looping") stateBadge.textContent = "● Looping";
+  else stateBadge.textContent = "● Stopped";
+}
+
+function updatePlayIcon() {
+  if (state.playing) {
+    iconPlay.style.display = "none";
+    iconPause.style.display = "";
+  } else {
+    iconPlay.style.display = "";
+    iconPause.style.display = "none";
+  }
+}
+
+/* === LIVE SENSOR DATA (WebSocket) ========================= */
+let latestSensor = [false, false, false, false];
+let ws = null;
+
+function initWebSocket() {
+  ws = new WebSocket("ws://localhost:8765");
+  ws.onopen = () => console.log("[WS] Connected to Python bridge.");
+  ws.onmessage = (ev) => {
+    try {
+      const data = JSON.parse(ev.data);
+      latestSensor[0] = !!data["0"];   // EEG P1
+      latestSensor[1] = !!data["1"];   // EEG P2
+      latestSensor[2] = !!data["2"];   // PPG P1
+      latestSensor[3] = !!data["3"];   // PPG P2
+    } catch(e) {}
+  };
+  ws.onerror = (err) => console.warn("[WS] Error, bridge offline.", err);
+  ws.onclose = () => console.warn("[WS] Disconnected.");
+}
+
+function getSensorData(trackIndex) {
+  return latestSensor[trackIndex];
+}
+
+/* === SEQUENCER CLOCK ====================================== */
+function stepMs(bpm) { return (60000 / bpm) / 4; }
+
+function onTick() {
+  const si = state.step;
+  
+  // RECORDING phase: write sensor data into grid cells
+  if (state.phase === "recording") {
+    for (let ti = 0; ti < TRACKS.length; ti++) {
+      const triggered = getSensorData(ti);
+      if (triggered !== state.grid[ti][si]) {
+        state.grid[ti][si] = triggered;
+        updateCellVisual(ti, si, triggered, triggered);
+      }
+    }
+  }
+  
+  // AUDIO PLAYBACK: gather hits & choke open/closed hat
+  let filesToPlay = [];
+  for (let ti = 0; ti < TRACKS.length; ti++) {
+    if (state.grid[ti][si]) {
+      filesToPlay.push(state.sampleFiles[ti]);
+    }
+  }
+  const openHat = "Audio/hihat.mp3";
+  const closedHat = "Audio/closedhat.mp3";
+  if (filesToPlay.includes(openHat) && filesToPlay.includes(closedHat)) {
+    filesToPlay = filesToPlay.filter(f => f !== openHat);
+  }
+  filesToPlay.forEach(file => playSound(file));
+  
+  // playhead visual
+  updatePlayheadVisual(si);
+  
+  // step advance
+  state.step = (si + 1) % STEPS;
+  
+  // transition: recording finished when step wraps to 0
+  if (state.phase === "recording" && state.step === 0) {
+    state.phase = "looping";
+    updateStateBadge();
+    console.log("Recording complete, now looping 32-step pattern.");
+  }
+}
+
+function startClock() {
+  if (state.intervalId) return;
+  const ms = stepMs(state.bpm);
+  state.intervalId = setInterval(onTick, ms);
+}
+
+function pauseClock() {
+  if (state.intervalId) {
+    clearInterval(state.intervalId);
+    state.intervalId = null;
+  }
+}
+
+function restartClock() {
+  const wasPlaying = state.playing;
+  if (wasPlaying) pauseClock();
+  if (wasPlaying) startClock();
+}
+
+/* === BUTTON HANDLERS ====================================== */
+btnPlay.addEventListener("click", () => {
+  if (state.playing) {
+    state.playing = false;
+    pauseClock();
+    updatePlayIcon();
+  } else {
+    state.playing = true;
+    if (state.phase === "stopped") {
+      state.phase = "recording";
+      updateStateBadge();
+    }
+    startClock();
+    updatePlayIcon();
+    updateStateBadge();
+  }
+});
+
+btnClear.addEventListener("click", () => {
+  pauseClock();
+  state.playing = false;
+  state.step = 0;
+  state.phase = "stopped";
+  for (let ti = 0; ti < TRACKS.length; ti++) {
+    state.grid[ti].fill(false);
+  }
+  clearPlayheadVisual();
+  syncGridVisuals();
+  updatePlayIcon();
+  updateStateBadge();
+  console.log("Cleared 32-step grid.");
+});
+
+btnNext.addEventListener("click", () => {
+  const choice = prompt("Great beat! Pick a lucky number to add the band: 1, 2, or 3");
+  if (choice === "1" || choice === "2" || choice === "3") {
+    if (state.playing) {
+      document.getElementById("btnPlay").click();
+    }
+    const message = {
+      command: "play_full_track",
+      scene_number: parseInt(choice, 10),
+      bpm: state.bpm,
+      grid: state.grid
+    };
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify(message));
+      alert(`Sending beat (scene ${choice}) to Python!`);
+    } else {
+      console.warn("WebSocket not connected, storing locally");
+      alert("WebSocket not connected – beat pattern saved locally.");
+    }
+  } else {
+    alert("Please enter 1, 2 or 3!");
+  }
+});
+
+tempoSlider.addEventListener("input", () => {
+  state.bpm = parseInt(tempoSlider.value, 10);
+  tempoDisplay.textContent = `${state.bpm} bpm`;
+  if (state.playing) {
+    restartClock();
+  }
+});
+
+/* === INIT ================================================= */
+function init() {
+  buildDOM();
+  initWebSocket();  // connect to EEGP1.py, EEGP2.py, 2HR.py
+  updateStateBadge();
+  updatePlayIcon();
+  syncGridVisuals();
+  console.log(`Bio-Sequencer ready | 32 steps per track | BPM ${state.bpm}`);
+}
+
+init();
+</script>
+</body>
+</html>

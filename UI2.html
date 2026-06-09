@@ -1,0 +1,1105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bio-Sequencer</title>
+<style>
+  /* ─── Google Font ───────────────────────────────────────────── */
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;500;600&family=IBM+Plex+Sans:wght@300;400;500&display=swap');
+
+  /* ─── CSS Custom Properties ─────────────────────────────────── */
+  :root {
+    --bg:           #2a2a2a;
+    --surface:      #363636;
+    --sequencer:    #444444;
+    --track-bg:     #3c3c3c;
+    --cell-inactive:#5a5a5a;
+    --cell-border:  #4a4a4a;
+    --cell-active:  #f5c800;
+    --cell-active2: #ffd740;
+    --playhead:     rgba(255,255,255,0.18);
+    --playhead-border: rgba(255,255,255,0.55);
+    --text-primary: #e8e8e8;
+    --text-muted:   #999999;
+    --text-label:   #cccccc;
+    --accent:       #f5c800;
+    --accent-dim:   #b89200;
+    --btn-bg:       #505050;
+    --btn-hover:    #626262;
+    --eeg-tag:      #4a9eff;
+    --ppg-tag:      #ff6b6b;
+    --header-h:     44px;
+    --row-h:        46px;
+    --cell-size:    36px;
+    --label-w:      180px;
+    --step-nums-h:  26px;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'IBM Plex Mono', monospace;
+    background: var(--bg);
+    color: var(--text-primary);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 28px 20px 40px;
+    gap: 20px;
+  }
+
+  /* ─── Sensor Panels ─────────────────────────────────────────── */
+  .sensor-panel {
+    width: 100%;
+    max-width: 980px;
+    display: flex;
+    align-items: center;
+    gap: 18px;
+  }
+  .sensor-panel.ppg { flex-direction: row-reverse; }
+
+  .sensor-img {
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    background: var(--surface);
+    border: 2px solid var(--cell-border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    flex-shrink: 0;
+    position: relative;
+  }
+  .sensor-img img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: 50%;
+  }
+  /* Fallback icon when image is missing */
+  .sensor-img::after {
+    content: attr(data-icon);
+    position: absolute;
+    font-size: 26px;
+    opacity: 0.5;
+  }
+
+  .speech-bubble {
+    background: var(--surface);
+    border: 1px solid #555;
+    border-radius: 8px;
+    padding: 10px 16px;
+    font-family: 'IBM Plex Sans', sans-serif;
+    font-size: 13px;
+    color: var(--text-label);
+    line-height: 1.5;
+    position: relative;
+    max-width: 520px;
+  }
+  .sensor-panel.eeg .speech-bubble::before {
+    content: '';
+    position: absolute;
+    left: -9px; top: 20px;
+    border: 8px solid transparent;
+    border-right-color: #555;
+    border-left: none;
+    border-top: none;
+  }
+  .sensor-panel.eeg .speech-bubble::after {
+    content: '';
+    position: absolute;
+    left: -7px; top: 21px;
+    border: 7px solid transparent;
+    border-right-color: var(--surface);
+    border-left: none;
+    border-top: none;
+  }
+  .sensor-panel.ppg .speech-bubble::before {
+    content: '';
+    position: absolute;
+    right: -9px; top: 20px;
+    border: 8px solid transparent;
+    border-left-color: #555;
+    border-right: none;
+    border-top: none;
+  }
+  .sensor-panel.ppg .speech-bubble::after {
+    content: '';
+    position: absolute;
+    right: -7px; top: 21px;
+    border: 7px solid transparent;
+    border-left-color: var(--surface);
+    border-right: none;
+    border-top: none;
+  }
+  .speech-bubble strong { color: var(--text-primary); font-weight: 500; }
+
+  /* ─── Sequencer Container ───────────────────────────────────── */
+  .sequencer {
+    width: 100%;
+    max-width: 980px;
+    background: var(--sequencer);
+    border-radius: 6px;
+    overflow: hidden;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+  }
+
+  /* ─── Header Bar ────────────────────────────────────────────── */
+  .seq-header {
+    height: var(--header-h);
+    background: #3a3a3a;
+    border-bottom: 1px solid #333;
+    display: flex;
+    align-items: center;
+    padding: 0 14px;
+    gap: 16px;
+  }
+
+  .btn-play {
+    width: 32px; height: 32px;
+    background: var(--accent);
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: background 0.15s, transform 0.1s;
+    flex-shrink: 0;
+  }
+  .btn-play:hover { background: var(--cell-active2); }
+  .btn-play:active { transform: scale(0.93); }
+  .btn-play svg { pointer-events: none; }
+
+  .tempo-group {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .tempo-label {
+    font-size: 11px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    letter-spacing: 0.04em;
+  }
+  .tempo-value {
+    font-size: 12px;
+    color: var(--accent);
+    font-weight: 500;
+    white-space: nowrap;
+    min-width: 62px;
+  }
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 4px;
+    background: #555;
+    border-radius: 2px;
+    outline: none;
+    cursor: pointer;
+    width: 160px;
+    flex-shrink: 0;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    background: var(--accent);
+    cursor: pointer;
+    transition: transform 0.1s;
+  }
+  input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.2); }
+  input[type="range"]::-moz-range-thumb {
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    background: var(--accent);
+    cursor: pointer;
+    border: none;
+  }
+
+  .btn-text {
+    background: var(--btn-bg);
+    border: 1px solid #5a5a5a;
+    border-radius: 4px;
+    color: var(--text-label);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    padding: 5px 12px;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+    text-transform: uppercase;
+  }
+  .btn-text:hover { background: var(--btn-hover); color: var(--text-primary); }
+  .btn-text.btn-clear:hover { background: #6b3030; color: #ffaaaa; border-color: #884040; }
+  .btn-text.btn-next:hover  { background: #1e4a2e; color: #7affaa; border-color: #2a6640; }
+
+  /* ─── State Badge ───────────────────────────────────────────── */
+  .state-badge {
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 3px 8px;
+    border-radius: 3px;
+    font-weight: 500;
+    white-space: nowrap;
+    transition: all 0.3s;
+  }
+  .state-badge.recording {
+    background: rgba(255,100,100,0.15);
+    color: #ff9090;
+    border: 1px solid rgba(255,100,100,0.3);
+  }
+  .state-badge.looping {
+    background: rgba(245,200,0,0.15);
+    color: var(--accent);
+    border: 1px solid rgba(245,200,0,0.35);
+  }
+  .state-badge.stopped {
+    background: rgba(120,120,120,0.12);
+    color: var(--text-muted);
+    border: 1px solid rgba(120,120,120,0.2);
+  }
+
+  /* ─── Track Grid ────────────────────────────────────────────── */
+  .seq-body {
+    padding: 10px 14px 0;
+  }
+
+  /*
+   * Grid columns:
+   *   [sensor-img 52px] [label 30px] [dropdown 120px] [16 cells] [end]
+   * The sensor-img column spans 2 rows per sensor (rows 1-2 EEG, rows 3-4 PPG).
+   */
+  .track-grid {
+    display: grid;
+    /* col: img | P-label | dropdown | 16 steps */
+    grid-template-columns: 52px 30px 130px repeat(16, 1fr);
+    grid-template-rows: repeat(4, var(--row-h));
+    gap: 3px 3px;
+    align-items: center;
+  }
+
+  /* Sensor image cells (span 2 rows) */
+  .track-sensor {
+    grid-row: span 2;
+    align-self: stretch;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 3px;
+  }
+  .track-sensor-img {
+    width: 44px;
+    height: 88px; /* spans 2 rows + gap */
+    border-radius: 4px;
+    background: var(--track-bg);
+    border: 1px solid #4e4e4e;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    position: relative;
+  }
+  .track-sensor-img img {
+    width: 100%; height: 100%;
+    object-fit: cover;
+    border-radius: 4px;
+  }
+  .track-sensor-img::after {
+    content: attr(data-icon);
+    position: absolute;
+    font-size: 20px;
+    opacity: 0.4;
+  }
+  .track-sensor-img.eeg-img { border-top: 2px solid var(--eeg-tag); }
+  .track-sensor-img.ppg-img { border-top: 2px solid var(--ppg-tag); }
+
+  /* P1 / P2 label */
+  .track-player {
+    font-size: 10px;
+    font-weight: 500;
+    color: var(--text-muted);
+    letter-spacing: 0.04em;
+    text-align: center;
+  }
+  .track-player.p1 { color: var(--eeg-tag); }
+  .track-player.p2 { color: #a0cfff; }
+  .track-player.p1.ppg-row { color: var(--ppg-tag); }
+  .track-player.p2.ppg-row { color: #ffaaaa; }
+
+  /* Dropdown */
+  .track-select {
+    background: #3a3a3a;
+    border: 1px solid #525252;
+    border-radius: 4px;
+    color: var(--text-label);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    padding: 4px 6px;
+    cursor: pointer;
+    width: 100%;
+    outline: none;
+    appearance: none;
+    -webkit-appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%23888'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 8px center;
+    padding-right: 22px;
+    transition: border-color 0.15s;
+  }
+  .track-select:hover { border-color: #777; }
+  .track-select:focus { border-color: var(--accent); }
+
+  /* Step cell */
+  .step-cell {
+    height: 34px;
+    border-radius: 3px;
+    background: var(--cell-inactive);
+    border: 1px solid var(--cell-border);
+    cursor: pointer;
+    transition: background 0.08s, border-color 0.08s, box-shadow 0.08s;
+    position: relative;
+    overflow: hidden;
+  }
+  .step-cell:hover { background: #686868; border-color: #777; }
+
+  /* Active (yellow) state */
+  .step-cell.active {
+    background: var(--cell-active);
+    border-color: var(--cell-active2);
+    box-shadow: 0 0 6px rgba(245,200,0,0.4);
+  }
+  .step-cell.active:hover { background: var(--cell-active2); }
+
+  /* Playhead column highlight */
+  .step-cell.playhead-col {
+    outline: 2px solid var(--playhead-border);
+    outline-offset: -2px;
+    background-color: var(--cell-inactive);
+    /* slight luminance boost */
+    filter: brightness(1.35);
+    z-index: 1;
+  }
+  .step-cell.active.playhead-col {
+    background: var(--cell-active2);
+    filter: brightness(1.15);
+    box-shadow: 0 0 12px rgba(245,200,0,0.7);
+  }
+
+  /* Group separators every 4 steps */
+  .step-cell:nth-child(4n+1) { margin-left: 2px; }
+
+  /* ─── Step Numbers Row ──────────────────────────────────────── */
+  .step-numbers {
+    height: var(--step-nums-h);
+    display: grid;
+    /* mirror track-grid columns exactly */
+    grid-template-columns: 52px 30px 130px repeat(16, 1fr);
+    gap: 0 3px;
+    margin-top: 4px;
+    padding-bottom: 10px;
+  }
+  .step-num-spacer { /* occupies the first 3 cols */ }
+  .step-num {
+    text-align: center;
+    font-size: 10px;
+    color: var(--text-muted);
+    letter-spacing: 0.02em;
+    user-select: none;
+    /* group accent on beats 1 5 9 13 */
+  }
+  .step-num.beat { color: #aaa; font-weight: 500; }
+  .step-num.playhead-num { color: var(--accent); font-weight: 600; }
+
+  /* ─── Divider between EEG & PPG sections ───────────────────── */
+  .track-divider {
+    grid-column: 1 / -1;
+    height: 1px;
+    background: #3a3a3a;
+    margin: 3px 0;
+  }
+
+  /* ─── Recording flash animation ────────────────────────────── */
+  @keyframes recPulse {
+    0%, 100% { opacity: 1; }
+    50%       { opacity: 0.4; }
+  }
+  .recording-dot {
+    display: inline-block;
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: #ff5555;
+    margin-right: 5px;
+    animation: recPulse 0.9s ease-in-out infinite;
+  }
+
+  /* ─── Cell pop animation on activation ─────────────────────── */
+  @keyframes cellPop {
+    0%   { transform: scale(1); }
+    40%  { transform: scale(1.18); }
+    100% { transform: scale(1); }
+  }
+  .step-cell.pop { animation: cellPop 0.18s ease-out; }
+
+  /* ─── Scrollable if narrow ──────────────────────────────────── */
+  .seq-scroll {
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+  .seq-scroll::-webkit-scrollbar { height: 5px; }
+  .seq-scroll::-webkit-scrollbar-track { background: transparent; }
+  .seq-scroll::-webkit-scrollbar-thumb { background: #555; border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<!-- ══════════════════════════════════════════════════════
+     EEG SENSOR PANEL (top)
+════════════════════════════════════════════════════════ -->
+<div class="sensor-panel eeg">
+  <div class="sensor-img" data-icon="">
+    <img src="Images\EEGsensor.png" alt="EEG Sensor"
+         onerror="this.style.display='none'">
+  </div>
+  <div class="speech-bubble">
+    <strong>Hi! I am an EEG sensor</strong> — I will turn on the grid boxes
+    when you are focused.
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════
+     SEQUENCER
+════════════════════════════════════════════════════════ -->
+<div class="sequencer">
+
+  <!-- Header Bar -->
+  <div class="seq-header">
+    <!-- Play / Pause toggle -->
+    <button class="btn-play" id="btnPlay" title="Play / Pause">
+      <!-- Play icon (shown when stopped/paused) -->
+      <svg id="iconPlay" xmlns="http://www.w3.org/2000/svg"
+           width="14" height="16" viewBox="0 0 14 16">
+        <polygon points="2,1 13,8 2,15" fill="#1a1a1a"/>
+      </svg>
+      <!-- Pause icon (shown when playing) -->
+      <svg id="iconPause" xmlns="http://www.w3.org/2000/svg"
+           width="12" height="14" viewBox="0 0 12 14"
+           style="display:none">
+        <rect x="1" y="1" width="4" height="12" rx="1" fill="#1a1a1a"/>
+        <rect x="7" y="1" width="4" height="12" rx="1" fill="#1a1a1a"/>
+      </svg>
+    </button>
+
+    <!-- Tempo -->
+    <div class="tempo-group">
+      <span class="tempo-label">TEMPO</span>
+      <input type="range" id="tempoSlider" min="60" max="160" value="98">
+      <span class="tempo-value" id="tempoDisplay">98 bpm</span>
+    </div>
+
+    <!-- State Badge -->
+    <span class="state-badge stopped" id="stateBadge">● Stopped</span>
+
+    <!-- Clear & Next -->
+    <button class="btn-text btn-clear" id="btnClear">Clear</button>
+    <button class="btn-text btn-next"  id="btnNext">Next</button>
+  </div>
+
+  <!-- Scrollable body -->
+  <div class="seq-scroll">
+  <div class="seq-body">
+
+    <!-- Track Grid -->
+    <div class="track-grid" id="trackGrid">
+      <!-- Built dynamically by JS -->
+    </div>
+
+    <!-- Step numbers row -->
+    <div class="step-numbers" id="stepNumbers">
+      <!-- Built dynamically by JS -->
+    </div>
+
+  </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════
+     PPG SENSOR PANEL (bottom)
+════════════════════════════════════════════════════════ -->
+<div class="sensor-panel ppg">
+  <div class="sensor-img" data-icon="">
+    <img src="Images\PPGsensor.png" alt="PPG Sensor"
+         onerror="this.style.display='none'">
+  </div>
+  <div class="speech-bubble">
+    <strong>Hi! I am a PPG sensor</strong> — I will turn on the grid boxes
+    according to your heartbeat.
+  </div>
+</div>
+
+
+<!-- ══════════════════════════════════════════════════════
+     JAVASCRIPT
+════════════════════════════════════════════════════════ -->
+<script>
+"use strict";
+
+/* ═══════════════════════════════════════════════════════════════
+   CONSTANTS & CONFIGURATION
+═══════════════════════════════════════════════════════════════ */
+
+/** Total steps in one bar (16th-note grid) */
+const STEPS = 16;
+
+/** Drum sample options for each track dropdown */
+const SAMPLE_OPTIONS = [
+  { label: "Open Hat",   file: "Audio\\hihat.mp3"   },
+  { label: "Closed Hat", file: "Audio\\closedhat.mp3" },
+  { label: "Clap",       file: "Audio\\clap.mp3"       },
+  { label: "Kick",       file: "Audio\\kick.mp3"       },
+];
+
+/**
+ * Track definitions:
+ *   - sensorType : "eeg" | "ppg"  (used for sensor data routing)
+ *   - player     : "P1" | "P2"
+ *   - defaultIdx : index into SAMPLE_OPTIONS for the default selection
+ *   - sensorRow  : whether this row starts a new sensor-image block (rows 0 & 2)
+ */
+const TRACKS = [
+  { sensorType: "eeg", player: "P1", defaultIdx: 0, sensorRow: true  }, // Open Hat
+  { sensorType: "eeg", player: "P2", defaultIdx: 1, sensorRow: false }, // Closed Hat
+  { sensorType: "ppg", player: "P1", defaultIdx: 2, sensorRow: true  }, // Clap
+  { sensorType: "ppg", player: "P2", defaultIdx: 3, sensorRow: false }, // Kick
+];
+
+
+/* ═══════════════════════════════════════════════════════════════
+   APPLICATION STATE
+═══════════════════════════════════════════════════════════════ */
+
+const state = {
+  /**
+   * "recording" : first pass — sensor data writes to the grid
+   * "looping"   : subsequent passes — grid plays back fixed pattern
+   * "stopped"   : sequencer is not running
+   */
+  phase: "stopped",
+
+  /** Whether the sequencer clock is currently ticking */
+  playing: false,
+
+  /** Current step index 0–15 */
+  step: 0,
+
+  /** Current BPM */
+  bpm: 98,
+
+  /**
+   * grid[trackIndex][stepIndex] = true|false
+   * Represents which cells are active (yellow).
+   */
+  grid: Array.from({ length: TRACKS.length }, () => new Array(STEPS).fill(false)),
+
+  /**
+   * Which sample file each track is currently set to.
+   * Populated from dropdown selections.
+   */
+  sampleFiles: TRACKS.map(t => SAMPLE_OPTIONS[t.defaultIdx].file),
+
+  /** setInterval handle */
+  intervalId: null,
+};
+
+
+/* ═══════════════════════════════════════════════════════════════
+   MOCK SENSOR DATA — swap this block for WebSocket listeners
+   to connect to EEGP1.py, EEGP2.py, and 2HR.py
+═══════════════════════════════════════════════════════════════ */
+
+/**
+ * getSensorData(trackIndex)
+ *
+ * Returns `true` if the bio-sensor threshold is met for the given track
+ * at the current moment, `false` otherwise.
+ *
+ * MOCK IMPLEMENTATION: returns a weighted random boolean.
+ * REPLACE with WebSocket / serial-port data in production:
+ *
+ *   const ws = new WebSocket("ws://localhost:8765");
+ *   ws.onmessage = (evt) => { latestSensorValues[trackIndex] = JSON.parse(evt.data).active; };
+ *   return latestSensorValues[trackIndex];
+ *
+ * @param {number} trackIndex - 0 (EEG-P1), 1 (EEG-P2), 2 (PPG-P1), 3 (PPG-P2)
+ * @returns {boolean}
+ */
+function getSensorData(trackIndex) {
+  // EEG tracks (0,1) fire with ~45% probability
+  // PPG tracks (2,3) fire with a rhythmic-ish 55% probability
+  const thresholds = [0.45, 0.45, 0.55, 0.55];
+  return Math.random() < thresholds[trackIndex];
+}
+
+
+/* ═══════════════════════════════════════════════════════════════
+   DOM REFERENCES
+═══════════════════════════════════════════════════════════════ */
+
+const trackGridEl   = document.getElementById("trackGrid");
+const stepNumbersEl = document.getElementById("stepNumbers");
+const btnPlay       = document.getElementById("btnPlay");
+const iconPlay      = document.getElementById("iconPlay");
+const iconPause     = document.getElementById("iconPause");
+const btnClear      = document.getElementById("btnClear");
+const btnNext       = document.getElementById("btnNext");
+const tempoSlider   = document.getElementById("tempoSlider");
+const tempoDisplay  = document.getElementById("tempoDisplay");
+const stateBadge    = document.getElementById("stateBadge");
+
+/**
+ * stepCells[trackIndex][stepIndex] = <div class="step-cell">
+ * Built during DOM construction so we can update them efficiently.
+ */
+const stepCells = Array.from({ length: TRACKS.length }, () => new Array(STEPS));
+
+/**
+ * stepNumEls[stepIndex] = <span class="step-num">
+ */
+const stepNumEls = new Array(STEPS);
+
+
+/* ═══════════════════════════════════════════════════════════════
+   BUILD DOM
+═══════════════════════════════════════════════════════════════ */
+
+function buildDOM() {
+  // ── Track Grid rows ──────────────────────────────────────────
+  TRACKS.forEach((track, ti) => {
+
+    // ── Sensor image cell (only on row 0 and row 2) ──
+    if (track.sensorRow) {
+      const sensorCell = document.createElement("div");
+      sensorCell.className = "track-sensor";
+      sensorCell.style.gridRow = `span 2`;
+
+      const imgWrapper = document.createElement("div");
+      imgWrapper.className = `track-sensor-img ${track.sensorType}-img`;
+      imgWrapper.dataset.icon = track.sensorType === "eeg" ? "" : "";
+
+      const img = document.createElement("img");
+      img.src = track.sensorType === "eeg"
+        ? "Images\\1.png"
+        : "Images\\2.png";
+      img.alt = track.sensorType.toUpperCase();
+      img.onerror = () => { img.style.display = "none"; };
+      imgWrapper.appendChild(img);
+      sensorCell.appendChild(imgWrapper);
+      trackGridEl.appendChild(sensorCell);
+    }
+
+    // ── Player label ──
+    const playerLabel = document.createElement("div");
+    const isPPGRow = track.sensorType === "ppg";
+    playerLabel.className = `track-player ${track.player.toLowerCase()}${isPPGRow ? " ppg-row" : ""}`;
+    playerLabel.textContent = track.player;
+    trackGridEl.appendChild(playerLabel);
+
+    // ── Dropdown ──
+    const select = document.createElement("select");
+    select.className = "track-select";
+    select.dataset.track = ti;
+    SAMPLE_OPTIONS.forEach((opt, oi) => {
+      const option = document.createElement("option");
+      option.value = opt.file;
+      option.textContent = opt.label;
+      if (oi === track.defaultIdx) option.selected = true;
+      select.appendChild(option);
+    });
+    select.addEventListener("change", () => {
+      state.sampleFiles[ti] = select.value;
+    });
+    trackGridEl.appendChild(select);
+
+    // ── 16 Step cells ──
+    for (let si = 0; si < STEPS; si++) {
+      const cell = document.createElement("div");
+      cell.className = "step-cell";
+      cell.dataset.track = ti;
+      cell.dataset.step  = si;
+      cell.title = `Track ${ti + 1}, Step ${si + 1}`;
+
+      // Manual toggle on click (always allowed — user override)
+      cell.addEventListener("click", () => onCellClick(ti, si, cell));
+
+      trackGridEl.appendChild(cell);
+      stepCells[ti][si] = cell;
+    }
+  });
+
+  // ── Step Numbers row ──────────────────────────────────────────
+  // Three spacer columns (sensor img + player + dropdown)
+  for (let c = 0; c < 3; c++) {
+    const spacer = document.createElement("div");
+    spacer.className = "step-num-spacer";
+    stepNumbersEl.appendChild(spacer);
+  }
+  for (let si = 0; si < STEPS; si++) {
+    const num = document.createElement("span");
+    num.className = "step-num" + ((si % 4 === 0) ? " beat" : "");
+    num.textContent = si + 1;
+    stepNumbersEl.appendChild(num);
+    stepNumEls[si] = num;
+  }
+}
+
+
+/* ═══════════════════════════════════════════════════════════════
+   CELL CLICK — manual user toggle
+═══════════════════════════════════════════════════════════════ */
+
+function onCellClick(trackIndex, stepIndex, cellEl) {
+  const isActive = !state.grid[trackIndex][stepIndex];
+  state.grid[trackIndex][stepIndex] = isActive;
+  updateCellVisual(trackIndex, stepIndex, isActive, false /* no pop */);
+}
+
+
+/* ═══════════════════════════════════════════════════════════════
+   VISUAL HELPERS
+═══════════════════════════════════════════════════════════════ */
+
+/** Update a single cell's active/inactive appearance */
+function updateCellVisual(ti, si, isActive, pop = false) {
+  const cell = stepCells[ti][si];
+  if (isActive) {
+    cell.classList.add("active");
+    if (pop) {
+      cell.classList.remove("pop");
+      // Force reflow so the animation retriggers
+      void cell.offsetWidth;
+      cell.classList.add("pop");
+    }
+  } else {
+    cell.classList.remove("active", "pop");
+  }
+}
+
+/** Move the playhead highlight to the new column, removing it from the old */
+function updatePlayheadVisual(newStep) {
+  const prevStep = (newStep - 1 + STEPS) % STEPS;
+
+  // Remove highlight from previous column
+  for (let ti = 0; ti < TRACKS.length; ti++) {
+    stepCells[ti][prevStep].classList.remove("playhead-col");
+  }
+  stepNumEls[prevStep].classList.remove("playhead-num");
+
+  // Add highlight to current column
+  for (let ti = 0; ti < TRACKS.length; ti++) {
+    stepCells[ti][newStep].classList.add("playhead-col");
+  }
+  stepNumEls[newStep].classList.add("playhead-num");
+}
+
+/** Clear ALL playhead highlights (used on stop/clear) */
+function clearPlayheadVisual() {
+  for (let ti = 0; ti < TRACKS.length; ti++) {
+    for (let si = 0; si < STEPS; si++) {
+      stepCells[ti][si].classList.remove("playhead-col");
+    }
+  }
+  stepNumEls.forEach(n => n.classList.remove("playhead-num"));
+}
+
+/** Sync the entire grid's visual state from state.grid[][] */
+function syncGridVisuals() {
+  for (let ti = 0; ti < TRACKS.length; ti++) {
+    for (let si = 0; si < STEPS; si++) {
+      updateCellVisual(ti, si, state.grid[ti][si], false);
+    }
+  }
+}
+
+/** Update the state badge label & style */
+function updateStateBadge() {
+  stateBadge.className = "state-badge " + state.phase;
+  if (state.phase === "recording") {
+    stateBadge.innerHTML = '<span class="recording-dot"></span>Recording';
+  } else if (state.phase === "looping") {
+    stateBadge.textContent = "● Looping";
+  } else {
+    stateBadge.textContent = "● Stopped";
+  }
+}
+
+/** Sync play/pause icon */
+function updatePlayIcon() {
+  if (state.playing) {
+    iconPlay.style.display  = "none";
+    iconPause.style.display = "";
+  } else {
+    iconPlay.style.display  = "";
+    iconPause.style.display = "none";
+  }
+}
+
+
+/* ═══════════════════════════════════════════════════════════════
+   SEQUENCER CLOCK
+═══════════════════════════════════════════════════════════════ */
+
+/**
+ * Calculate the interval duration in ms for one 16th-note step.
+ * Formula: (60000 / bpm) / 4
+ */
+function stepMs(bpm) {
+  return (60000 / bpm) / 4;
+}
+
+// Pre-load audio elements globally to bypass browser delay issues
+const audioPlayers = {};
+SAMPLE_OPTIONS.forEach(opt => {
+    audioPlayers[opt.file] = new Audio(opt.file);
+});
+
+/** Called every clock tick — advances the sequencer by one step */
+function onTick() {
+  const si = state.step;
+
+  // ─── State 1: Recording Phase ─────────────────────────────────
+  if (state.phase === "recording") {
+    for (let ti = 0; ti < TRACKS.length; ti++) {
+      const triggered = getSensorData(ti);
+      state.grid[ti][si] = triggered;
+      updateCellVisual(ti, si, triggered, triggered /* pop if active */);
+    }
+  }
+
+  // ─── PLAY AUDIO LOGIC ─────────────────────────────────────────
+  
+  // 1. Gather all files triggered on this exact step
+  let filesToPlay = [];
+  for (let ti = 0; ti < TRACKS.length; ti++) {
+    if (state.grid[ti][si] === true) {
+      filesToPlay.push(state.sampleFiles[ti]);
+    }
+  }
+
+  // 2. The Choke Group Logic (Closed Hat mutes Open Hat)
+  // Make sure these match your SAMPLE_OPTIONS exactly (using forward slashes!)
+  const openHatFile = "Audio/hihat.mp3"; 
+  const closedHatFile = "Audio/closedhat.mp3";
+
+  // If BOTH are triggered on this step...
+  if (filesToPlay.includes(openHatFile) && filesToPlay.includes(closedHatFile)) {
+    // Filter out the Open Hat so it doesn't play
+    filesToPlay = filesToPlay.filter(file => file !== openHatFile);
+  }
+
+  // 3. Play the remaining sounds
+  filesToPlay.forEach(file => {
+    const sound = audioPlayers[file].cloneNode();
+    sound.volume = 0.8; 
+    sound.play().catch(err => {
+        console.error("Audio failed to play. Check if the file path is correct!", err);
+    });
+  });
+
+  // ─── Playhead visual update ───────────────────────────────────
+  updatePlayheadVisual(si);
+
+  // ─── Advance step ─────────────────────────────────────────────
+  state.step = (si + 1) % STEPS;
+
+  if (state.phase === "recording" && state.step === 0) {
+    state.phase = "looping";
+    updateStateBadge();
+    console.log("[Bio-Sequencer] Recording phase complete — entering loop.");
+  }
+}
+
+/** Start or resume the clock */
+function startClock() {
+  if (state.intervalId !== null) return; // already running
+  const ms = stepMs(state.bpm);
+  state.intervalId = setInterval(onTick, ms);
+}
+
+/** Pause the clock without resetting position */
+function pauseClock() {
+  if (state.intervalId !== null) {
+    clearInterval(state.intervalId);
+    state.intervalId = null;
+  }
+}
+
+/** Restart the clock with the current BPM (used after tempo change while playing) */
+function restartClock() {
+  pauseClock();
+  if (state.playing) startClock();
+}
+
+
+/* ═══════════════════════════════════════════════════════════════
+   BUTTON HANDLERS
+═══════════════════════════════════════════════════════════════ */
+
+/** Play / Pause toggle */
+btnPlay.addEventListener("click", () => {
+  if (state.playing) {
+    // ── Pause ──
+    state.playing = false;
+    pauseClock();
+    // Keep the phase as-is; resuming will continue from current position
+    updatePlayIcon();
+  } else {
+    // ── Play ──
+    state.playing = true;
+
+    // If we were stopped (fresh or after clear), enter recording phase
+    if (state.phase === "stopped") {
+      state.phase = "recording";
+      updateStateBadge();
+    }
+
+    startClock();
+    updatePlayIcon();
+    updateStateBadge();
+  }
+});
+
+/**
+ * Clear:
+ *   - Stop playback
+ *   - Reset playhead to step 0
+ *   - Deactivate all cells
+ *   - Reset to State 1 (recording)
+ */
+btnClear.addEventListener("click", () => {
+  pauseClock();
+  state.playing = false;
+  state.step    = 0;
+  state.phase   = "stopped";
+
+  // Clear grid data
+  for (let ti = 0; ti < TRACKS.length; ti++) {
+    state.grid[ti].fill(false);
+  }
+
+  // Update visuals
+  clearPlayheadVisual();
+  syncGridVisuals();
+  updatePlayIcon();
+  updateStateBadge();
+  console.log("[Bio-Sequencer] Cleared — ready for new recording.");
+});
+
+/**
+ * Next:
+ *   Placeholder for advancing to the next installation phase.
+ *   Replace the alert/console.log with your own phase-transition logic.
+ */
+btnNext.addEventListener("click", () => {
+  let choice = prompt("Great beat! Pick a lucky number to add the band: 1, 2, or 3");
+  
+  if (choice === "1" || choice === "2" || choice === "3") {
+    console.log(`[Bio-Sequencer] Sending grid and Scene ${choice} to Python...`);
+    
+    // 1. Stop the web browser's local audio loop
+    if (state.playing) {
+      document.getElementById("btnPlay").click(); 
+    }
+    
+    // 2. Package the entire grid, the BPM, and the chosen scene
+    const message = {
+      command: "play_full_track",
+      scene_number: parseInt(choice),
+      bpm: state.bpm,
+      grid: state.grid // This is the 16-step array of true/false values
+    };
+    
+    // 3. Send it to Python
+    ws.send(JSON.stringify(message));
+    
+    alert("Sending your beat to the main speakers!");
+    
+  } else {
+    alert("Please enter 1, 2, or 3!");
+  }
+});
+
+/** Tempo slider */
+tempoSlider.addEventListener("input", () => {
+  state.bpm = parseInt(tempoSlider.value, 10);
+  tempoDisplay.textContent = `${state.bpm} bpm`;
+  restartClock(); // apply new timing immediately if running
+});
+
+
+/* ═══════════════════════════════════════════════════════════════
+   LIVE WEBSOCKET SENSOR DATA
+═══════════════════════════════════════════════════════════════ */
+
+// Array to hold the latest true/false states broadcasted by Python
+const latestSensorValues = [false, false, false, false];
+
+// Connect to the Python bridge
+const ws = new WebSocket("ws://localhost:8765");
+
+ws.onopen = () => {
+    console.log("[WebSocket] Connected to Python bridge.");
+};
+
+ws.onmessage = (event) => {
+    // Parse the incoming JSON: {"0": true, "1": false, "2": false, "3": true}
+    const data = JSON.parse(event.data);
+    
+    latestSensorValues[0] = data["0"]; // EEG P1 (COM6)
+    latestSensorValues[1] = data["1"]; // EEG P2 (COM18)
+    latestSensorValues[2] = data["2"]; // PPG P1 (COM5 - A0)
+    latestSensorValues[3] = data["3"]; // PPG P2 (COM5 - A1)
+};
+
+ws.onerror = (err) => {
+    console.error("[WebSocket] Error. Make sure ws_bridge.py is running.", err);
+};
+
+ws.onclose = () => {
+    console.warn("[WebSocket] Disconnected from Python bridge.");
+};
+
+/**
+ * getSensorData(trackIndex)
+ * * The sequencer's onTick() function calls this exactly when the 
+ * playhead lands on a step. We simply return whatever the current 
+ * live sensor state is at that exact millisecond.
+ */
+function getSensorData(trackIndex) {
+    return latestSensorValues[trackIndex];
+}
+
+
+/* ═══════════════════════════════════════════════════════════════
+   INITIALISE
+═══════════════════════════════════════════════════════════════ */
+
+buildDOM();
+updateStateBadge();
+updatePlayIcon();
+
+console.log(
+  "[Bio-Sequencer] Ready.\n" +
+  "  → Click Play to begin the recording phase.\n" +
+  "  → Replace getSensorData() with WebSocket callbacks for live bio-data.\n" +
+  "  → Refer to EEGP1.py, EEGP2.py, and 2HR.py for backend integration."
+);
+</script>
+</body>
+</html>
+
+
+
